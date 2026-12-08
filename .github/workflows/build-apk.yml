@@ -53,6 +53,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: BaseMon-v0.1.0-Android
+          name: BaseMon-v0.1.1-Android
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

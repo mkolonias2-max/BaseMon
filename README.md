@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.0-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.1-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -13,7 +13,7 @@ The CI build downloads historical data, validates the catalog, runs Node regress
 - Historical season-specific bobbleheads sourced from the SABR Lahman 1871–2025 release, identity-based rarity, and Shiny variants.
 - 1970s starter set: eleven distinct historical player identities in eligible positions, no minimum rarity, no post-1979 season forms.
 - Eleven assignments (C, 1B, 2B, 3B, SS, LF, CF, RF, DH, SP, RP); ten batting slots, with the reliever inheriting the pitcher's slot.
-- Seeded automated games, batting order, automatic relief, replay, progression, themed gym challenges and single-bobblehead packs.
+- Seeded automated games, batting order, automatic relief, replay, progression, themed gym challenges (three challengers and a leader, full circuit resets on victory) and single-bobblehead packs.
 - Persistent inventory, BP, lineup, RNG state and results, saved atomically to the application's private storage.
 - Wager battles against AI opponents with spare/comparable-replacement restrictions and explicit confirmation.
 - 2014 Madison Bumgarner Historic Feat: Game 7 Relief, granting RP eligibility.
@@ -25,3 +25,6 @@ This is an initial implementation, not a fully balanced release of the original 
 ## Data attribution
 
 Derived historical catalog: SABR Lahman Baseball Database, 2025 release, created by Sean Lahman, copyright SABR / Sean Lahman. Source: https://sabr.org/lahman-database. CSV mirror: https://github.com/cbwinslow/lahman-database-csv. Database and adapted catalog are distributed under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/). The catalog is transformed by tools/catalog.py into game ratings, eligible positions and rarity labels; these adaptations are not official scouting ratings. See DATA_LICENSE.md. The application source is public; no separate software license has been assigned.
+
+## v0.1.1 balance update
+See BALANCE.md for revised rarity odds, season weighting, cost floors, gym progression, and legacy save handling.

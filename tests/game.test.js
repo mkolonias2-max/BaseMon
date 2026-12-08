@@ -36,10 +36,47 @@ test('seeded gym game persists replay and reward without modifying input',()=>{
  assert.deepEqual(r,q);assert.equal(s.history.length,0);assert.equal(r.history.length,1);assert.ok(r.bp>0);assert.ok(r.last.logs.length>0);
  assert.ok(r.last.innings>=9&&r.last.innings<=18);assert.ok(M.validate(JSON.parse(JSON.stringify(r)),C)<=M.allowance(r));
  assert.throws(()=>M.battle(s,C,1),/previous gym/);
- if(r.last.won){assert.ok(r.badges.includes(0));assert.equal(r.collection.length,12)}
+ assert.equal(r.last.stage,0);assert.equal(r.badges.length,0);assert.equal(r.collection.length,11);assert.equal(M.gymStage(r,0),r.last.won?1:0)
 });
 test('wagers locked early and active players never wagered',()=>{
  const s=M.create(10,C);
  assert.equal(M.wagerCandidates(s,C).length,0);
  assert.throws(()=>M.wager(s,C,s.lineup.C),/unlock/);
+});
+
+test('pack odds, costs and quality weighting',()=>{
+ assert.equal(M.PRICES[5],100000);
+ for(let tier=0;tier<6;tier++){assert.equal(M.PACK_WEIGHTS[tier].reduce((a,b)=>a+b),1000000);assert.ok(M.PACK_WEIGHTS[tier].slice(0,tier).every(x=>x===0))}
+ assert.equal(M.PACK_WEIGHTS[0][5],1);
+ for(const f of C){assert.ok(M.baseCost(f)>=M.FLOORS[f.rarity]);assert.ok(Math.abs(M.baseCost(f)-f.cost)<=1);assert.equal(M.cost(f,{shiny:true}),M.baseCost(f)+5)}
+ const weak={...C[0],stats:Array(6).fill(30),pitch:Array(4).fill(30),contact:30},strong={...C[0],stats:Array(6).fill(80),pitch:Array(4).fill(80),contact:80};
+ assert.ok(M.qualityWeight(strong,0)<M.qualityWeight(weak,0));assert.equal(M.qualityWeight(strong,5),M.qualityWeight(weak,5));
+ assert.ok(M.baseCost(strong)>M.baseCost(weak));
+});
+test('gym progression requires every challenger, retries losses, resets on leader victory',()=>{
+ const s=M.create(17,C),win={won:true,home:5,draw:false},loss={won:false,home:2,draw:false},draw={won:false,home:2,draw:true};
+ for(let stage=0;stage<3;stage++){
+  assert.equal(M.gymStage(s,0),stage);
+  M.recordGymResult(s,C,0,loss,stage,500);assert.equal(M.gymStage(s,0),stage);
+  M.recordGymResult(s,C,0,draw,stage,500);assert.equal(M.gymStage(s,0),stage);
+  const r=M.recordGymResult(s,C,0,win,stage,500);assert.equal(r.cleared,false);assert.equal(s.badges.length,0);
+ }
+ const first=M.recordGymResult(s,C,0,win,3,500);assert.equal(first.firstClear,true);assert.ok(first.prize);assert.deepEqual(s.badges,[0]);assert.equal(M.gymStage(s,0),0);
+ const count=s.collection.length;
+ for(let stage=0;stage<4;stage++)M.recordGymResult(s,C,0,win,stage,500);
+ assert.equal(s.collection.length,count);assert.equal(M.gymStage(s,0),0);assert.deepEqual(s.badges,[0]);
+});
+test('stage opponents deterministic, unique and affordable',()=>{
+ const s=M.create(11,C);
+ for(const gym of [0,7])for(let stage=0;stage<4;stage++){
+  const roster=M.opponent(s,C,gym,stage),players=Object.values(roster);
+  assert.equal(players.length,11);assert.equal(new Set(players.map(x=>x.person)).size,11);
+  assert.ok(players.reduce((sum,f)=>sum+M.baseCost(f),0)<=M.stageCap(gym,stage));
+  for(const slot of M.SLOTS)assert.ok(roster[slot].pos.includes(slot));
+  assert.deepEqual(roster,M.opponent({...s,rng:99},C,gym,stage));
+ }
+});
+test('legacy saves migrate without losing collection or badges',()=>{
+ const s=M.create(19,C);delete s.gymProgress;s.badges=[0];const t=M.migrate(s);
+ assert.deepEqual(t.collection,s.collection);assert.deepEqual(t.badges,[0]);assert.equal(M.gymStage(t,0),0);assert.equal(t.legacyRebalance,true);
 });

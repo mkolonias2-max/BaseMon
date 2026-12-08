@@ -100,8 +100,15 @@ def main():
         if 'SP' in pos or 'RP' in pos:
             # Pitchers retain real batting-derived attributes; cost uses pitching grades separately.
             stats[0]=grade(max(stats[0],pitch[3]))
-        cost=round((sum(stats)/6)*.8+10) if not ('SP' in pos or 'RP' in pos) else round(sum(pitch)/4*.8+10)
-        out.append({'id':p+':'+str(y),'person':p,'name':name,'year':y,'rarity':r,'pos':pos,'stats':stats,'pitch':pitch,'contact':grade(50+(avg-.25)*350),'cost':max(10,min(100,cost)),'feat':feat,'hand':person.get('bats') or '?','line':[ab,b['H'],b['HR'],q['IPOuts'],q['SO']]})
+        contact=grade(50+(avg-.25)*350)
+        hp,attack,defense,sp_attack,sp_defense,speed=stats
+        hitting=.25*contact+.19*sp_attack+.15*attack+.14*defense+.12*sp_defense+.08*speed+.07*hp
+        pitching=.35*pitch[0]+.28*pitch[1]+.22*pitch[2]+.15*pitch[3]
+        is_pitcher=any(x in ('SP','RP') for x in pos)
+        strength=max(hitting,pitching) if is_pitcher and any(x not in ('SP','RP') for x in pos) else pitching if is_pitcher else hitting
+        floor=(25,40,60,70,80,100)[r]
+        cost=floor+max(0,math.floor((strength-45)*.9+.5)) if r>=2 else max(floor,math.floor(strength*.85+5+.5))
+        out.append({'id':p+':'+str(y),'person':p,'name':name,'year':y,'rarity':r,'pos':pos,'stats':stats,'pitch':pitch,'contact':contact,'cost':cost,'feat':feat,'hand':person.get('bats') or '?','line':[ab,b['H'],b['HR'],q['IPOuts'],q['SO']]})
     if len(out)<30000:raise ValueError('Historical catalog incomplete')
     if len(myths)!=23:raise ValueError(f'Expected 23 distinct Mythicals, found {len(myths)}: {sorted(myths)}')
     for slot in ('C','1B','2B','3B','SS','LF','CF','RF','DH','SP','RP'):
