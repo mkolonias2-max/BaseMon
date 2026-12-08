@@ -1,0 +1,58 @@
+name: Build BaseMon Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_ROOT" > local.properties
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build historical bobblehead catalog
+        run: python tools/catalog.py
+      - name: Test rules and real catalog
+        run: |
+          node --check app/src/main/assets/game.js
+          node --check app/src/main/assets/ui.js
+          node --test tests/game.test.js
+      - name: Assemble APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify packaged catalog and UI
+        run: |
+          python - <<'PY'
+          import zipfile,pathlib
+          with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as z:
+              for f in ('catalog.js','game.js','ui.js','index.html','style.css'):
+                  assert z.read('assets/'+f)==pathlib.Path('app/src/main/assets/'+f).read_bytes(),f
+          print('Verified offline assets inside compiled APK')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BaseMon-v0.1.0-Android
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
