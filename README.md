@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.1-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.2-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -28,3 +28,6 @@ Derived historical catalog: SABR Lahman Baseball Database, 2025 release, created
 
 ## v0.1.1 balance update
 See BALANCE.md for revised rarity odds, season weighting, cost floors, gym progression, and legacy save handling.
+
+## v0.1.2
+Timed gym battles, optional highest-gym auto-challenge, cleared-gym farming, offline catch-up and a manual BaseMon League. See IDLE_LEAGUE.md.

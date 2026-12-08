@@ -80,3 +80,42 @@ test('legacy saves migrate without losing collection or badges',()=>{
  const s=M.create(19,C);delete s.gymProgress;s.badges=[0];const t=M.migrate(s);
  assert.deepEqual(t.collection,s.collection);assert.deepEqual(t.badges,[0]);assert.equal(M.gymStage(t,0),0);assert.equal(t.legacyRebalance,true);
 });
+
+test('gym run timings total 25 to 75 seconds',()=>{
+ assert.equal(M.RUN_SECONDS[0],25);assert.equal(M.RUN_SECONDS[7],75);
+ for(let gym=0;gym<8;gym++){
+  assert.equal([0,1,2,3].reduce((a,stage)=>a+M.stageDuration(gym,stage),0),1000*M.RUN_SECONDS[gym]);
+  assert.ok([0,1,2,3].every(stage=>Number.isSafeInteger(M.stageDuration(gym,stage))));
+ }
+});
+test('idle clock gates BP and persists exactly-once progress',()=>{
+ const t=1000000,s=M.create(42,C),a=M.beginIdle(s,C,'highest',0,t);
+ assert.equal(a.idle.due,t+5000);assert.equal(a.bp,s.bp);
+ assert.equal(M.tick(a,C,t+4999).state,a);
+ const b=M.tick(a,C,t+5000);assert.equal(b.completed,1);assert.ok(b.state.bp>a.bp);
+ assert.equal(b.state.idle.battles,1);assert.equal(b.state.idle.earned,b.state.bp-a.bp);
+ const saved=JSON.parse(JSON.stringify(b.state));
+ assert.equal(M.tick(saved,C,t+5000).completed,0);
+ const stopped=M.stopIdle(saved);assert.equal(M.tick(stopped,C,t+86400000).completed,0);
+ const single=M.beginIdle(s,C,'single',0,t);const r=M.tick(single,C,t+100000,100);
+ assert.equal(r.completed,1);assert.equal(r.state.idle.mode,'off');
+ assert.throws(()=>M.beginIdle(s,C,'farm',0,t),/Clear this gym/);
+ const batched=M.tick(a,C,t+100000,2);assert.equal(batched.completed,2);assert.ok(batched.more);
+ const resumed=M.tick(batched.state,C,t+100000,100);
+ const all=M.tick(a,C,t+100000,100);
+ assert.deepEqual(resumed.state,all.state);
+});
+test('highest gym progression and League manual-only entry',()=>{
+ const s=M.create(12,C);assert.equal(M.highestGym(s),0);
+ assert.throws(()=>M.leagueBattle(s,C),/eight gym badges/);
+ s.badges=[0,1,2,3,4,5,6,7];
+ assert.equal(M.highestGym(s),7);
+ const a=M.beginIdle(s,C,'highest',0,1000000);assert.equal(M.idleGym(a),7);
+ const b=M.leagueBattle(a,C);assert.equal(b.idle.mode,'off');assert.equal(b.last.league,true);assert.equal(b.last.leagueStage,0);assert.equal(b.league.stage,b.last.won?1:0);
+ assert.equal(b.badges.length,8);assert.ok(M.validate(b,C)<=M.allowance(b));
+ assert.equal(M.tick(b,C,100000000).completed,0);
+});
+test('old saves receive idle and League fields without losing collection',()=>{
+ const s=M.create(3,C);delete s.idle;delete s.league;
+ const a=M.migrate(s);assert.deepEqual(a.collection,s.collection);assert.equal(a.idle.mode,'off');assert.equal(a.league.stage,0);assert.equal(a.league.titles,0);
+});
