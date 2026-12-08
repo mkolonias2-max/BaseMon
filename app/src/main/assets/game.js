@@ -18,7 +18,10 @@ const GYMS=[
  {name:'Legends Gym',theme:'legend',cap:810,reward:4},
  {name:'Mythical Gym',theme:'myth',cap:900,reward:5}
 ];
-const RUN_SECONDS=[25,32,39,46,54,61,68,75];
+const RUN_SECONDS=[25,27,29,31,34,36,38,40];
+const LEAGUE_AUTO_WINS=20, LEAGUE_BATTLE_MS=15000;
+const TITLE_INTERVALS=[1,10,25,50,100,300];
+const WAGER_UPGRADE=[.30,.27,.24,.20,.15,0];
 const OFFLINE_MS=86400000;
 const LEAGUE=[{name:'The Diamond Champion',theme:'defense',cap:950},{name:'The Slugging Champion',theme:'power',cap:1000},{name:'The Pitching Champion',theme:'pitch',cap:1050},{name:'The BaseMon Grand Champion',theme:'myth',cap:1100}];
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
@@ -40,7 +43,8 @@ function gymStage(s,gym){return s.gymProgress?.[gym]??0}
 function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+(stage+1)}
 function stageCap(gym,stage){return GYMS[gym].cap-[90,60,30,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
-function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);return next}
+function emptyLeagueIdle(){return {active:false,due:0,battles:0,wins:0,earned:0,elapsed:0}}
+function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
@@ -57,7 +61,7 @@ function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
 function attributes(f,b){return f.stats.map(v=>clamp(v+(b.shiny?5:0),1,100))}
 function pitchStats(f,b){return f.pitch.map(v=>clamp(v+(b.shiny?5:0),1,100))}
 function create(seed,catalog){
- const s={version:1,inventoryHistory:[],idle:emptyIdle(),league:{stage:0,titles:0,wins:0,losses:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,history:[],last:null,starter:true};
+ const s={version:1,inventoryHistory:[],idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,history:[],last:null,starter:true};
  const selected=new Set();let spent=0;
  for(let i=0;i<SLOTS.length;i++){
   const slot=SLOTS[i],pool=affordablePool(catalog,SLOTS.slice(i),selected,550-spent,5,f=>f.year<=1979),f=drawForm(s,pool,0),b=grant(s,f);
@@ -81,6 +85,8 @@ function validate(s,catalog,allowEmpty=false,allowOverCap=false){
  assert(!s.gymProgress||(Array.isArray(s.gymProgress)&&s.gymProgress.length===GYMS.length&&s.gymProgress.every(x=>Number.isInteger(x)&&x>=0&&x<STAGES)),'Invalid gym progression');
  if(s.idle){const i=s.idle;assert(['off','highest','farm','single'].includes(i.mode)&&Number.isInteger(i.gym)&&i.gym>=0&&i.gym<GYMS.length&&['due','battles','wins','earned','elapsed'].every(k=>Number.isSafeInteger(i[k])&&i[k]>=0),'Invalid idle state')}
  if(s.league)assert(Number.isInteger(s.league.stage)&&s.league.stage>=0&&s.league.stage<LEAGUE.length&&['titles','wins','losses'].every(k=>Number.isSafeInteger(s.league[k])&&s.league[k]>=0),'Invalid League state');
+ if(s.leagueIdle){const i=s.leagueIdle;assert(typeof i.active==='boolean'&&['due','battles','wins','earned','elapsed'].every(k=>Number.isSafeInteger(i[k])&&i[k]>=0),'Invalid League timer');if(i.active)assert(s.league.wins>=LEAGUE_AUTO_WINS&&s.badges.length===GYMS.length&&i.due>0,'League automation locked')}
+ if(s.league?.rewardedTitles!==undefined)assert(Number.isSafeInteger(s.league.rewardedTitles)&&s.league.rewardedTitles>=0&&s.league.rewardedTitles<=s.league.titles,'Invalid title reward ledger');
  const forms=index(catalog),owned=new Map();
  for(const b of s.collection){assert(!owned.has(b.id)&&forms.has(b.form)&&typeof b.shiny==='boolean'&&/^\d+$/.test(b.id),'Invalid owned bobblehead');owned.set(b.id,b)}
  assert(Number.isInteger(s.nextId)&&s.nextId>Math.max(0,...s.collection.map(x=>Number(x.id))),'Invalid inventory ID');
@@ -255,47 +261,108 @@ function beginIdle(s,catalog,mode,gym,now){
  next.idle={...emptyIdle(),mode,gym,due:now+stageDuration(gym,gymStage(next,gym))};return next;
 }
 function stopIdle(s){const next=migrate(s);next.idle.mode='off';next.idle.due=0;return next}
-function restartIdle(s,now){const next=migrate(s);if(next.idle.mode!=='off'){const gym=idleGym(next);next.idle.due=now+stageDuration(gym,gymStage(next,gym))}return next}
+function restartIdle(s,now){const next=migrate(s);if(next.idle.mode!=='off'){const gym=idleGym(next);next.idle.due=now+stageDuration(gym,gymStage(next,gym))}if(next.leagueIdle.active)next.leagueIdle.due=now+LEAGUE_BATTLE_MS;return next}
+function beginLeagueIdle(s,catalog,now){
+ assert(Number.isSafeInteger(now)&&now>=0,'Invalid time');validate(s,catalog);
+ assert(s.badges.length===GYMS.length&&s.league.wins>=LEAGUE_AUTO_WINS,'Win 20 League matches to unlock automation');
+ const next=migrate(s);if(next.leagueIdle.active)return next;
+ next.leagueIdle={...emptyLeagueIdle(),active:true,due:now+LEAGUE_BATTLE_MS};return next;
+}
+function stopLeagueIdle(s){const next=migrate(s);next.leagueIdle.active=false;next.leagueIdle.due=0;return next}
+function stopAllIdle(s){return stopLeagueIdle(stopIdle(s))}
+function titleRewardTiers(title){assert(Number.isSafeInteger(title)&&title>0,'Invalid title');return TITLE_INTERVALS.map((n,t)=>title%n===0?t:-1).filter(t=>t>=0)}
+const tierGroups=new WeakMap();
+function exactTierDraw(s,catalog,tier){
+ if(!tierGroups.has(catalog)){
+  const maps=Array.from({length:6},()=>new Map());
+  for(const f of catalog){const m=maps[f.rarity];if(!m.has(f.person))m.set(f.person,[]);m.get(f.person).push(f)}
+  tierGroups.set(catalog,maps.map(m=>[...m.values()]));
+ }
+ const groups=tierGroups.get(catalog)[tier];assert(groups.length,'Missing exact rarity');
+ return weightedPick(s,pick(s,groups),f=>qualityWeight(f,tier));
+}
+function grantTitleRewards(next,catalog,limit=100){
+ const prizes=[];
+ for(let count=0;next.league.rewardedTitles<next.league.titles&&count<limit;count++){
+  const title=++next.league.rewardedTitles;
+  for(const tier of titleRewardTiers(title)){
+   const b=grant(next,exactTierDraw(next,catalog,tier));
+   prizes.push({id:b.id,tier,title});
+  }
+ }
+ if(prizes.length){
+  next.inventoryHistory.unshift({kind:'league-title-rewards',from:prizes[0].title,to:prizes.at(-1).title,received:prizes.map(p=>p.id)});
+  next.inventoryHistory=next.inventoryHistory.slice(0,100);
+ }
+ return prizes;
+}
 function tick(s,catalog,now,maxBattles=64){
  assert(Number.isSafeInteger(now)&&now>=0,'Invalid time');
- if(!s.idle||s.idle.mode==='off'||now<s.idle.due)return {state:s,completed:0,more:false};
- let next=migrate(s),completed=0;
- if(validate(next,catalog,false,true)>allowance(next))return {state:stopIdle(next),completed:0,more:false};
- // Bound catch-up to one day. A due timestamp is consumed exactly once, even across a restart.
+ const pending=(s.league?.rewardedTitles??0)<(s.league?.titles??0),gymDue=s.idle?.mode!=='off'&&s.idle?.due<=now,leagueDue=s.leagueIdle?.active&&s.leagueIdle.due<=now;
+ if(!pending&&!gymDue&&!leagueDue)return {state:s,completed:0,gymCompleted:0,leagueCompleted:0,rewardCount:0,more:false};
+ let next=migrate(s),completed=0,gymCompleted=0,leagueCompleted=0;
+ const rewards=grantTitleRewards(next,catalog),rewardCount=rewards.length;
+ if(next.league.rewardedTitles<next.league.titles)return {state:next,completed,gymCompleted,leagueCompleted,rewardCount,more:true};
+ if(validate(next,catalog,false,true)>allowance(next))return {state:stopAllIdle(next),completed,gymCompleted,leagueCompleted,rewardCount,more:false};
  const cutoff=now-OFFLINE_MS;
- if(next.idle.due<cutoff)next.idle.due=cutoff+stageDuration(idleGym(next),gymStage(next,idleGym(next)));
- while(next.idle.mode!=='off'&&next.idle.due<=now&&completed<maxBattles){
-  const i=next.idle,gym=idleGym(next),duration=stageDuration(gym,gymStage(next,gym)),due=i.due;
-  next=battle(next,catalog,gym);
-  next.idle={...i,battles:i.battles+1,wins:i.wins+Number(next.last.won),earned:i.earned+next.last.reward,elapsed:i.elapsed+duration};
+ if(next.idle.mode!=='off'&&next.idle.due<cutoff)next.idle.due=cutoff+stageDuration(idleGym(next),gymStage(next,idleGym(next)));
+ if(next.leagueIdle.active&&next.leagueIdle.due<cutoff)next.leagueIdle.due=cutoff+LEAGUE_BATTLE_MS;
+ while(completed<maxBattles){
+  const gd=next.idle.mode==='off'?Infinity:next.idle.due,ld=next.leagueIdle.active?next.leagueIdle.due:Infinity;
+  if(Math.min(gd,ld)>now)break;
+  // Resolve concurrent deadlines in chronological order; gym wins ties.
+  if(gd<=ld){
+   const i=next.idle,gym=idleGym(next),duration=stageDuration(gym,gymStage(next,gym)),due=i.due;
+   next=battle(next,catalog,gym);
+   next.idle={...i,battles:i.battles+1,wins:i.wins+Number(next.last.won),earned:i.earned+next.last.reward,elapsed:i.elapsed+duration};
+   gymCompleted++;
+   if(i.mode==='single'){next.idle.mode='off';next.idle.due=0}
+   else{const g=idleGym(next);next.idle.due=due+stageDuration(g,gymStage(next,g))}
+  }else{
+   const i=next.leagueIdle;next=leagueBattle(next,catalog,true);
+   next.leagueIdle={...i,due:i.due+LEAGUE_BATTLE_MS,battles:i.battles+1,wins:i.wins+Number(next.lastLeague.won),earned:i.earned+next.lastLeague.reward,elapsed:i.elapsed+LEAGUE_BATTLE_MS};
+   leagueCompleted++;
+  }
   completed++;
-  if(i.mode==='single'){next.idle.mode='off';next.idle.due=0}
-  else {const g=idleGym(next);next.idle.due=due+stageDuration(g,gymStage(next,g))}
  }
- return {state:next,completed,more:next.idle.mode!=='off'&&next.idle.due<=now};
+ return {state:next,completed,gymCompleted,leagueCompleted,rewardCount,more:(next.idle.mode!=='off'&&next.idle.due<=now)||(next.leagueIdle.active&&next.leagueIdle.due<=now)};
 }
-function leagueBattle(s,catalog){
+function leagueBattle(s,catalog,automatic=false){
  assert(s.badges.length===GYMS.length,'Earn all eight gym badges to enter the BaseMon League');
- validate(s,catalog);const next=migrate(s),stage=next.league.stage,spec=LEAGUE[stage];
- const theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),ours=team(next,catalog);
- const result=play(next,ours,theirs,[BAT,next.order]);let reward=0,title=false;
- if(result.won){next.wins++;next.league.wins++;reward=500+stage*250;if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=5000}else next.league.stage++}
- else if(!result.draw){next.losses++;next.league.losses++}
- next.bp+=reward;next.last={...result,gym:GYMS.length-1,league:true,leagueStage:stage,champion:spec.name,reward,title,prize:null,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
+ validate(s,catalog);const next=migrate(s);
+ assert(automatic?next.leagueIdle.active&&next.league.wins>=LEAGUE_AUTO_WINS:!next.leagueIdle.active,'Stop League auto-challenge before a manual match');
+ assert(next.league.rewardedTitles===next.league.titles,'Claim pending title rewards first');
+ const stage=next.league.stage,spec=LEAGUE[stage],theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),ours=team(next,catalog);
+ const result=play(next,ours,theirs,[BAT,next.order]);let reward=0,title=false,prizes=[];
+ if(result.won){
+  next.wins++;next.league.wins++;reward=500+stage*250;
+  if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=5000;prizes=grantTitleRewards(next,catalog)}else next.league.stage++;
+ }else if(!result.draw){next.losses++;next.league.losses++;reward=100+50*stage}
+ else reward=50+25*stage;
+ next.bp+=reward;next.last={...result,gym:GYMS.length-1,league:true,leagueStage:stage,champion:spec.name,reward,title,prize:null,prizes,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastLeague=clone(next.last);
- next.history.unshift({gym:GYMS.length-1,league:true,leagueStage:stage,home:result.home,away:result.away,reward,won:result.won,draw:result.draw});next.history=next.history.slice(0,100);validate(next,catalog);return next;
+ next.history.unshift({gym:GYMS.length-1,league:true,leagueStage:stage,home:result.home,away:result.away,reward,won:result.won,draw:result.draw,title,prizes});next.history=next.history.slice(0,100);validate(next,catalog);return next;
+}
+function wagerPrize(s,catalog,f){
+ const compatible=x=>x.person!==f.person&&x.pos.some(p=>f.pos.includes(p));
+ const upgrade=f.rarity<5&&random(s)<WAGER_UPGRADE[f.rarity];
+ let tier=f.rarity+Number(upgrade),pool=catalog.filter(x=>x.rarity===tier&&compatible(x));
+ if(!pool.length){tier=f.rarity;pool=catalog.filter(x=>x.rarity===tier&&compatible(x))}
+ assert(pool.length,'No eligible wager reward');
+ return grant(s,drawForm(s,pool,tier));
 }
 function wagerCandidates(s,catalog){const forms=index(catalog),used=new Set(Object.values(s.lineup));return s.collection.filter(b=>!used.has(b.id)&&s.collection.some(o=>o.id!==b.id&&forms.get(o.form).rarity===forms.get(b.form).rarity&&forms.get(o.form).pos.some(p=>forms.get(b.form).pos.includes(p))))}
 function wager(s,catalog,id){
  assert(s.badges.length>=4,'Wager battles unlock after four gyms');
  const b=wagerCandidates(s,catalog).find(x=>x.id===id);assert(b,'Wager requires a spare and comparable replacement; active roster protected');
- validate(s,catalog);const next=stopIdle(s),f=index(catalog).get(b.form),gym=Math.min(next.badges.length-1,GYMS.length-1),ours=team(next,catalog),theirs=opponent(next,catalog,gym);
+ validate(s,catalog);const next=migrate(s),f=index(catalog).get(b.form),gym=Math.min(next.badges.length-1,GYMS.length-1),ours=team(next,catalog),theirs=opponent(next,catalog,gym);
  const result=play(next,ours,theirs,[BAT,next.order]);let prize=null;
- if(result.won){next.wins++;const pool=catalog.filter(x=>x.rarity===f.rarity&&x.person!==f.person&&x.pos.some(p=>f.pos.includes(p)));prize=grant(next,drawForm(next,pool,f.rarity))}
+ if(result.won){next.wins++;prize=wagerPrize(next,catalog,f)}
  else if(!result.draw){next.losses++;next.collection=next.collection.filter(x=>x.id!==id)}
- next.last={...result,gym,reward:0,prize:prize?.id||null,wager:id,lost:!result.won&&!result.draw,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
+ next.last={...result,gym,reward:0,prize:prize?.id||null,wager:id,stakeTier:f.rarity,upgraded:!!prize&&index(catalog).get(prize.form).rarity>f.rarity,lost:!result.won&&!result.draw,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
+ next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

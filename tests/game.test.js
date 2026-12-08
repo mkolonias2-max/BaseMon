@@ -81,8 +81,8 @@ test('legacy saves migrate without losing collection or badges',()=>{
  assert.deepEqual(t.collection,s.collection);assert.deepEqual(t.badges,[0]);assert.equal(M.gymStage(t,0),0);assert.equal(t.legacyRebalance,true);
 });
 
-test('gym run timings total 25 to 75 seconds',()=>{
- assert.equal(M.RUN_SECONDS[0],25);assert.equal(M.RUN_SECONDS[7],75);
+test('gym run timings total 25 to 40 seconds',()=>{
+ assert.equal(M.RUN_SECONDS[0],25);assert.equal(M.RUN_SECONDS[7],40);
  for(let gym=0;gym<8;gym++){
   assert.equal([0,1,2,3].reduce((a,stage)=>a+M.stageDuration(gym,stage),0),1000*M.RUN_SECONDS[gym]);
   assert.ok([0,1,2,3].every(stage=>Number.isSafeInteger(M.stageDuration(gym,stage))));
@@ -152,4 +152,52 @@ test('sale credits BP exactly once and protects active lineup',()=>{
  assert.equal(r.amount,2000);assert.equal(r.state.bp,s.bp+2000);assert.equal(r.state.collection.length,s.collection.length-1);
  assert.throws(()=>M.sellBobblehead(r.state,C,b.id),/no longer owned/);
  assert.equal(r.state.inventoryHistory[0].kind,'sale');
+});
+
+test('League title rewards stack, use exact rarity, and backfill once',()=>{
+ const s=M.create(88,C);s.league.titles=300;
+ assert.deepEqual(M.titleRewardTiers(1),[0]);
+ assert.deepEqual(M.titleRewardTiers(25),[0,2]);
+ assert.deepEqual(M.titleRewardTiers(100),[0,1,2,3,4]);
+ assert.deepEqual(M.titleRewardTiers(300),[0,1,2,3,4,5]);
+ const initial=s.collection.length;let n=s,total=0;
+ for(let i=0;i<3;i++){const r=M.tick(n,C,1000000);n=r.state;total+=r.rewardCount;assert.equal(r.more,i<2)}
+ assert.equal(n.league.rewardedTitles,300);assert.equal(total,352);assert.equal(n.collection.length,initial+352);
+ const counts=Array(6).fill(0);for(const b of n.collection.slice(initial))counts[F.get(b.form).rarity]++;
+ assert.deepEqual(counts,[300,30,12,6,3,1]);
+ assert.equal(M.tick(JSON.parse(JSON.stringify(n)),C,1000000).rewardCount,0);
+});
+test('independent League auto unlock and simultaneous deadline processing',()=>{
+ let s=M.create(89,C);s.badges=[0,1,2,3,4,5,6,7];s.league.wins=19;
+ assert.throws(()=>M.beginLeagueIdle(s,C,1000000),/20 League matches/);
+ s.league.wins=20;s=M.beginIdle(s,C,'highest',0,1000000);
+ const a=M.beginLeagueIdle(s,C,1000000);assert.deepEqual(a.idle,s.idle);
+ a.idle.due=a.leagueIdle.due;
+ assert.throws(()=>M.leagueBattle(a,C),/Stop League/);
+ const due=a.leagueIdle.due,one=M.tick(a,C,due,1);assert.equal(one.gymCompleted,1);assert.equal(one.leagueCompleted,0);assert.ok(one.more);
+ const two=M.tick(one.state,C,due,1);assert.equal(two.gymCompleted,0);assert.equal(two.leagueCompleted,1);assert.equal(two.state.idle.mode,'highest');assert.ok(two.state.leagueIdle.active);
+ assert.equal(two.state.leagueIdle.battles,1);assert.equal(two.state.leagueIdle.due,due+M.LEAGUE_BATTLE_MS);
+ assert.ok(two.state.lastLeague.reward>0);
+ const all=M.tick(a,C,due,2);assert.deepEqual(all.state,two.state);
+ assert.equal(M.stopIdle(two.state).leagueIdle.active,true);
+ assert.equal(M.stopLeagueIdle(two.state).idle.mode,'highest');
+ assert.equal(M.stopAllIdle(two.state).leagueIdle.active,false);
+});
+test('wager reward upgrade chances are tier-specific and preserve position',()=>{
+ const synthetic=Array.from({length:6},(_,tier)=>[0,1].map(i=>({id:'f'+tier+':'+i,person:'p'+tier+':'+i,rarity:tier,pos:['C'],stats:Array(6).fill(50),pitch:Array(4).fill(50),contact:50}))).flat();
+ assert.deepEqual(M.WAGER_UPGRADE,[.30,.27,.24,.20,.15,0]);
+ const forms=M.index(synthetic);
+ for(let tier=0;tier<6;tier++){
+  const s={rng:123456,nextId:1,collection:[]};let ups=0;
+  for(let i=0;i<4000;i++){const b=M.wagerPrize(s,synthetic,synthetic[tier*2]),r=forms.get(b.form).rarity;assert.ok(r===tier||r===tier+1);ups+=Number(r>tier);s.collection=[]}
+  assert.ok(Math.abs(ups/4000-M.WAGER_UPGRADE[tier])<.035);
+ }
+});
+test('manual wager leaves gym and League timers unchanged',()=>{
+ let s=M.create(90,C);s.badges=[0,1,2,3,4,5,6,7];s.league.wins=20;
+ const existing=s.collection[0],stake={id:String(s.nextId++),form:existing.form,shiny:false};s.collection.push(stake);
+ s=M.beginIdle(s,C,'highest',0,1000000);s=M.beginLeagueIdle(s,C,1000000);
+ const a=M.wager(s,C,stake.id);assert.deepEqual(a.idle,s.idle);assert.deepEqual(a.leagueIdle,s.leagueIdle);assert.equal(a.lastWager.wager,stake.id);
+ if(a.lastWager.won){const b=a.collection.find(x=>x.id===a.lastWager.prize);assert.ok(b);assert.ok([F.get(stake.form).rarity,F.get(stake.form).rarity+1].includes(F.get(b.form).rarity))}
+ const b=M.tick(a,C,a.idle.due,1);assert.deepEqual(b.state.lastWager,a.lastWager);
 });
