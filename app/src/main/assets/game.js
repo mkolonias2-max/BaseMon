@@ -6,6 +6,7 @@ const BAT=SLOTS.slice(0,9).concat('P');
 const RARITY=['Common','Uncommon','Rare','Hall Rare','Legendary','Mythical'];
 const PRICES=[100,350,1500,8000,40000,100000];
 const FLOORS=[25,40,60,70,80,100],CHALLENGERS=3,STAGES=4;
+const MERGE_COUNTS=[5,10,15,20,25,30],SELL_BP=[20,60,250,1000,3000,10000];
 const PACK_WEIGHTS=[[985000,13000,1800,180,19,1],[0,980000,18000,1800,190,10],[0,0,970000,28000,1900,100],[0,0,0,970000,29000,1000],[0,0,0,0,990000,10000],[0,0,0,0,0,1000000]];
 const GYMS=[
  {name:'Sandlot Gym',theme:'pre-1980',cap:550,reward:0},
@@ -39,7 +40,7 @@ function gymStage(s,gym){return s.gymProgress?.[gym]??0}
 function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+(stage+1)}
 function stageCap(gym,stage){return GYMS[gym].cap-[90,60,30,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
-function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};return next}
+function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
@@ -56,7 +57,7 @@ function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
 function attributes(f,b){return f.stats.map(v=>clamp(v+(b.shiny?5:0),1,100))}
 function pitchStats(f,b){return f.pitch.map(v=>clamp(v+(b.shiny?5:0),1,100))}
 function create(seed,catalog){
- const s={version:1,idle:emptyIdle(),league:{stage:0,titles:0,wins:0,losses:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,history:[],last:null,starter:true};
+ const s={version:1,inventoryHistory:[],idle:emptyIdle(),league:{stage:0,titles:0,wins:0,losses:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,history:[],last:null,starter:true};
  const selected=new Set();let spent=0;
  for(let i=0;i<SLOTS.length;i++){
   const slot=SLOTS[i],pool=affordablePool(catalog,SLOTS.slice(i),selected,550-spent,5,f=>f.year<=1979),f=drawForm(s,pool,0),b=grant(s,f);
@@ -111,6 +112,50 @@ function rebalanceLegacy(s,catalog){
  next.legacyRebalance=false;validate(next,catalog);return next;
 }
 function openPack(s,catalog,tier){assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Unknown pack');assert(s.bp>=PRICES[tier],'Not enough BP');const next=migrate(s),f=drawForm(next,catalog,tier);next.bp-=PRICES[tier];const b=grant(next,f);validate(next,catalog,false,true);return {state:next,bobble:b}}
+function duplicateCandidates(s,catalog,tier,protectedId=null){
+ const forms=index(catalog),active=new Set(Object.values(s.lineup)),groups=new Map();
+ for(const b of s.collection){const f=forms.get(b.form);if(f.rarity!==tier)continue;if(!groups.has(f.person))groups.set(f.person,[]);groups.get(f.person).push(b)}
+ const result=[];
+ for(const items of groups.values()){
+  const keep=items.filter(b=>active.has(b.id)||b.shiny||b.id===protectedId);
+  const eligible=items.filter(b=>!active.has(b.id)&&!b.shiny&&b.id!==protectedId).sort((a,b)=>strength(forms.get(a.form))-strength(forms.get(b.form))||Number(a.id)-Number(b.id));
+  // When there is no protected copy, retain the strongest normal season.
+  if(!keep.length)eligible.pop();
+  result.push(...eligible);
+ }
+ return result.sort((a,b)=>strength(forms.get(a.form))-strength(forms.get(b.form))||Number(a.id)-Number(b.id));
+}
+function mergePreview(s,catalog,tier,targetId=null){
+ assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Unknown merge tier');
+ if(tier===5){
+  const target=s.collection.find(b=>b.id===targetId);
+  assert(target&&!target.shiny&&index(catalog).get(target.form).rarity===5,'Choose a normal Mythical to upgrade');
+  assert(!Object.values(s.lineup).includes(targetId),'Remove target from active lineup first');
+ }
+ return duplicateCandidates(s,catalog,tier,targetId).slice(0,MERGE_COUNTS[tier]);
+}
+function mergeBobbleheads(s,catalog,tier,ids,targetId=null){
+ const preview=mergePreview(s,catalog,tier,targetId),n=MERGE_COUNTS[tier];
+ assert(Array.isArray(ids)&&ids.length===n&&new Set(ids).size===n,'Incorrect number of duplicates');
+ assert(preview.length===n&&preview.every(b=>ids.includes(b.id)),'Duplicate selection changed; review again');
+ const next=migrate(s),consumed=new Set(ids);next.collection=next.collection.filter(b=>!consumed.has(b.id));
+ let bobble;
+ if(tier===5){bobble=next.collection.find(b=>b.id===targetId);bobble.shiny=true}
+ else{const pool=catalog.filter(f=>f.rarity===tier+1);assert(pool.length,'No next-tier figures');bobble=grant(next,drawForm(next,pool,tier+1))}
+ next.inventoryHistory.unshift({kind:tier===5?'shiny-upgrade':'merge',tier,consumed:ids.slice(),received:bobble.id,form:bobble.form});
+ next.inventoryHistory=next.inventoryHistory.slice(0,100);
+ validate(next,catalog,false,true);return {state:next,bobble};
+}
+function sellPrice(f,b){return SELL_BP[f.rarity]*(b.shiny?2:1)}
+function sellBobblehead(s,catalog,id){
+ const b=s.collection.find(x=>x.id===id);assert(b,'Bobblehead no longer owned');
+ assert(!Object.values(s.lineup).includes(id),'Cannot sell active lineup member');
+ const next=migrate(s),amount=sellPrice(index(catalog).get(b.form),b);
+ next.collection=next.collection.filter(x=>x.id!==id);next.bp+=amount;
+ next.inventoryHistory.unshift({kind:'sale',id,form:b.form,bp:amount});
+ next.inventoryHistory=next.inventoryHistory.slice(0,100);
+ validate(next,catalog,false,true);return {state:next,amount};
+}
 function assign(s,catalog,slot,id){
  assert(SLOTS.includes(slot),'Invalid position');const next=migrate(s);next.lineup[slot]=id;const before=validate(s,catalog,false,true),after=validate(next,catalog,false,true);assert(after<=allowance(next)||after<before,'Team exceeds roster allowance; choose a lower-cost replacement');return next;
 }
@@ -191,6 +236,7 @@ function battle(s,catalog,gym){
  const next=migrate(s),stage=gymStage(next,gym),ours=team(next,catalog),theirs=opponent(next,catalog,gym,stage);
  const result=play(next,ours,theirs,[BAT,next.order]),progression=recordGymResult(next,catalog,gym,result,stage,teamCost);
  next.last={...result,gym,stage,...progression,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
+ next.lastGym=clone(next.last);
  next.history.unshift({gym,stage,home:result.home,away:result.away,reward:progression.reward,won:result.won,draw:result.draw,cleared:progression.cleared});next.history=next.history.slice(0,100);
  validate(next,catalog);return next;
 }
@@ -230,12 +276,13 @@ function tick(s,catalog,now,maxBattles=64){
 }
 function leagueBattle(s,catalog){
  assert(s.badges.length===GYMS.length,'Earn all eight gym badges to enter the BaseMon League');
- validate(s,catalog);const next=stopIdle(s),stage=next.league.stage,spec=LEAGUE[stage];
+ validate(s,catalog);const next=migrate(s),stage=next.league.stage,spec=LEAGUE[stage];
  const theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),ours=team(next,catalog);
  const result=play(next,ours,theirs,[BAT,next.order]);let reward=0,title=false;
  if(result.won){next.wins++;next.league.wins++;reward=500+stage*250;if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=5000}else next.league.stage++}
  else if(!result.draw){next.losses++;next.league.losses++}
  next.bp+=reward;next.last={...result,gym:GYMS.length-1,league:true,leagueStage:stage,champion:spec.name,reward,title,prize:null,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
+ next.lastLeague=clone(next.last);
  next.history.unshift({gym:GYMS.length-1,league:true,leagueStage:stage,home:result.home,away:result.away,reward,won:result.won,draw:result.draw});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
 function wagerCandidates(s,catalog){const forms=index(catalog),used=new Set(Object.values(s.lineup));return s.collection.filter(b=>!used.has(b.id)&&s.collection.some(o=>o.id!==b.id&&forms.get(o.form).rarity===forms.get(b.form).rarity&&forms.get(o.form).pos.some(p=>forms.get(b.form).pos.includes(p))))}
@@ -249,6 +296,6 @@ function wager(s,catalog,id){
  next.last={...result,gym,reward:0,prize:prize?.id||null,wager:id,lost:!result.won&&!result.draw,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

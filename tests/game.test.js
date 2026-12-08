@@ -111,11 +111,45 @@ test('highest gym progression and League manual-only entry',()=>{
  s.badges=[0,1,2,3,4,5,6,7];
  assert.equal(M.highestGym(s),7);
  const a=M.beginIdle(s,C,'highest',0,1000000);assert.equal(M.idleGym(a),7);
- const b=M.leagueBattle(a,C);assert.equal(b.idle.mode,'off');assert.equal(b.last.league,true);assert.equal(b.last.leagueStage,0);assert.equal(b.league.stage,b.last.won?1:0);
+ const b=M.leagueBattle(a,C);assert.deepEqual(b.idle,a.idle);assert.equal(b.last.league,true);assert.equal(b.last.leagueStage,0);assert.equal(b.league.stage,b.last.won?1:0);
  assert.equal(b.badges.length,8);assert.ok(M.validate(b,C)<=M.allowance(b));
- assert.equal(M.tick(b,C,100000000).completed,0);
+ const t=M.tick(b,C,b.idle.due,1);assert.equal(t.completed,1);assert.equal(t.state.idle.mode,'highest');assert.deepEqual(t.state.lastLeague,b.lastLeague);assert.equal(t.state.league.stage,b.league.stage);
 });
 test('old saves receive idle and League fields without losing collection',()=>{
  const s=M.create(3,C);delete s.idle;delete s.league;
  const a=M.migrate(s);assert.deepEqual(a.collection,s.collection);assert.equal(a.idle.mode,'off');assert.equal(a.league.stage,0);assert.equal(a.league.titles,0);
+});
+
+test('duplicate merge counts, protected copies, and exact next tier',()=>{
+ let s=M.create(77,C);
+ assert.deepEqual(M.MERGE_COUNTS,[5,10,15,20,25,30]);
+ const add=(f,shiny=false)=>{const b={id:String(s.nextId++),form:f.id,shiny};s.collection.push(b);return b};
+ for(let tier=0;tier<5;tier++){
+  const f=C.find(x=>x.rarity===tier&&!s.collection.some(b=>F.get(b.form).person===x.person)),kept=add(f,true);
+  for(let i=0;i<M.MERGE_COUNTS[tier];i++)add(f);
+  const items=M.mergePreview(s,C,tier),ids=items.map(b=>b.id),bp=s.bp,n=s.collection.length;
+  assert.equal(items.length,M.MERGE_COUNTS[tier]);assert.ok(!ids.includes(kept.id));assert.ok(items.every(b=>!b.shiny&&!Object.values(s.lineup).includes(b.id)));
+  assert.throws(()=>M.mergeBobbleheads(s,C,tier,ids.slice(1)));
+  const r=M.mergeBobbleheads(s,C,tier,ids);
+  assert.equal(r.state.collection.length,n-ids.length+1);assert.equal(F.get(r.bobble.form).rarity,tier+1);assert.equal(r.state.bp,bp);
+  assert.ok(r.state.collection.some(b=>b.id===kept.id));assert.ok(r.state.collection.every(b=>!ids.includes(b.id)));
+  s=r.state;
+ }
+});
+test('Mythical fusion preserves target season and guarantees Shiny',()=>{
+ const s=M.create(78,C),f=C.find(x=>x.rarity===5),target={id:String(s.nextId++),form:f.id,shiny:false};s.collection.push(target);
+ for(let i=0;i<30;i++)s.collection.push({id:String(s.nextId++),form:f.id,shiny:false});
+ const ids=M.mergePreview(s,C,5,target.id).map(b=>b.id);
+ assert.equal(ids.length,30);assert.ok(!ids.includes(target.id));
+ const r=M.mergeBobbleheads(s,C,5,ids,target.id);
+ assert.equal(r.bobble.id,target.id);assert.equal(r.bobble.form,target.form);assert.equal(r.bobble.shiny,true);assert.equal(r.state.collection.length,s.collection.length-30);
+ assert.throws(()=>M.mergePreview(r.state,C,5,target.id));
+});
+test('sale credits BP exactly once and protects active lineup',()=>{
+ const s=M.create(79,C);assert.throws(()=>M.sellBobblehead(s,C,s.lineup.C),/active lineup/);
+ const f=C.find(x=>x.rarity===3),b={id:String(s.nextId++),form:f.id,shiny:true};s.collection.push(b);
+ const r=M.sellBobblehead(s,C,b.id);
+ assert.equal(r.amount,2000);assert.equal(r.state.bp,s.bp+2000);assert.equal(r.state.collection.length,s.collection.length-1);
+ assert.throws(()=>M.sellBobblehead(r.state,C,b.id),/no longer owned/);
+ assert.equal(r.state.inventoryHistory[0].kind,'sale');
 });
