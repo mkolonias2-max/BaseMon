@@ -14,3 +14,6 @@
 
 /* Separate wager inspection and stake selection; no nested buttons. */
 .wager-entry{display:flex;flex-direction:column;gap:4px;padding-bottom:5px}.wager-entry .wager-profile{align-self:flex-end;min-height:44px;background:transparent;color:#9bd2ff;text-decoration:underline;text-underline-offset:3px}.wager-profile:focus-visible{outline:2px solid #e6b16f;outline-offset:2px}
+
+/* Fusion-exclusive Brilliant Mythical treatment. */
+.r6{background:linear-gradient(110deg,#e4c371,#fff4d2,#c7eaf0);color:#152c32;font-weight:900;border:1px solid #fff4d2}.figure.brilliant{border:2px solid #fff1b1;box-shadow:inset 0 0 22px #fff3bd55,0 0 12px #fff1b133}.brilliant .hat{background:linear-gradient(110deg,#e4c371,#ffffff,#c7eaf0)}.brilliant-label{color:#fff1b1;font-weight:750}

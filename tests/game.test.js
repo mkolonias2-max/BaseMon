@@ -435,3 +435,36 @@ test('duplicate filters count all owned copies by identity, not season or visibl
  assert.ok(wager.includes('id="wager-duplicates-only"'));
  assert.ok(block.includes('id="collection-duplicates-only"'));
 });
+
+test('Shiny fusion recipes require exact ingredients and Brilliant is fusion-exclusive',()=>{
+ let s=M.create(202,C);s.wins=1000;
+ assert.deepEqual(M.SHINY_COUNTS,[1,2,3,4,5,6]);
+ for(let tier=0;tier<6;tier++){
+  s=M.setFusionReserve(s,C,tier,true);
+  const f=C.find(x=>x.rarity===tier&&!s.collection.some(b=>F.get(b.form).person===x.person));
+  assert.ok(f);
+  const add=shiny=>{const b={id:String(s.nextId++),form:f.id,shiny,xp:0};s.collection.push(b);return b};
+  const keeper=add(false);
+  for(let i=0;i<M.SHINY_COUNTS[tier];i++)add(true);
+  for(let i=0;i<M.MERGE_COUNTS[tier]-M.SHINY_COUNTS[tier];i++)add(false);
+  const p=M.shinyFusionPlan(s,C,tier),ids=[...p.shiny,...p.normals].map(b=>b.id);
+  assert.ok(p.ready);assert.equal(ids.length,M.MERGE_COUNTS[tier]);assert.equal(p.shiny.length,tier+1);
+  assert.equal(M.planAutoMerge(s,C,tier),null);
+  assert.throws(()=>M.shinyFusion(s,C,tier,ids.slice(1)),/Ingredients changed/);
+  const r=M.shinyFusion(s,C,tier,ids);
+  assert.ok(r.bobble.shiny);assert.equal(!!r.bobble.brilliant,tier===5);
+  assert.equal(F.get(r.bobble.form).rarity,Math.min(5,tier+1));assert.equal(r.bobble.xp,0);
+  assert.ok(r.state.collection.some(b=>b.id===keeper.id)||r.state.collection.some(b=>F.get(b.form).person===f.person));
+  assert.equal(r.state.collection.length,s.collection.length-ids.length+1);
+  assert.equal(r.state.mergeNotices.at(-1).kind,'shiny-fusion');
+  s=r.state;
+ }
+ const brilliant=s.collection.find(b=>b.brilliant);assert.ok(brilliant);
+ const f=F.get(brilliant.form);assert.ok(M.attributes(f,brilliant).every(x=>x>=120&&x<=130));
+ assert.equal(M.trainedRating(100,{...brilliant,xp:M.MAX_XP}),140);
+ assert.equal(M.cost(f,brilliant),M.baseCost(f)+M.BRILLIANT_COST_BONUS);
+ assert.ok(!M.wagerCandidates(s,C).some(b=>b.id===brilliant.id));
+ assert.ok(!M.shinyFusionPlan(s,C,5).shiny.some(b=>b.id===brilliant.id));
+ assert.ok(M.validate(M.migrate(JSON.parse(JSON.stringify(s))),C,false,true));
+ s.bp=100000;const pack=M.openPack(s,C,5);assert.ok(!pack.bobble.brilliant);
+});
