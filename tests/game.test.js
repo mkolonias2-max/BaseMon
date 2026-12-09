@@ -316,3 +316,19 @@ test('automatic Mythical upgrade keeps chosen copy and level',()=>{
  const b=r.state.collection.find(x=>x.id===target.id);assert.equal(b.shiny,true);assert.equal(b.xp,123);
  assert.equal(r.state.mergeNotices[0].fromTier,5);assert.equal(r.state.mergeNotices[0].slot,slot);
 });
+
+test('lineup and batting order route player names to existing owned-copy profile',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const helper=ui.slice(ui.indexOf('function lineupProfile('),ui.indexOf('function lineup()'));
+ const lineup=ui.slice(ui.indexOf('function lineup()'),ui.indexOf('function gyms()'));
+ assert.ok(helper.includes('owned(state.lineup[slot])'));assert.ok(helper.includes("button('detail',"));assert.ok(helper.includes('attrs(b)'));
+ assert.ok(lineup.includes('lineupProfile(slot)'));assert.ok(lineup.includes("lineupProfile('SP')"));assert.ok(lineup.includes("lineupProfile('RP')"));assert.ok(lineup.includes('lineupProfile(p)'));
+ assert.ok(ui.includes("else if(a==='detail')detail(id)"));
+});
+
+test('change player dialog sorts high-cost first and pages eligible owned copies',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ assert.ok(ui.includes("changeSort='cost-desc'"));assert.ok(ui.includes('b.cost-a.cost'));assert.ok(ui.includes("id=\"change-sort\""));
+ assert.ok(ui.includes('form(b).pos.includes(slot)'));assert.ok(ui.includes('items.slice(changePage*pageSize,(changePage+1)*pageSize)'));
+ assert.ok(ui.includes("changeSort=ev.target.value;changePage=0"));
+});

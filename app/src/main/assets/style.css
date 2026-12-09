@@ -3,3 +3,8 @@
 .ability-red{--ability:#ff7777}.ability-yellow{--ability:#f4d15d}.ability-green{--ability:#73d39a}.ability-blue{--ability:#80baff}.ability-white{--ability:#ffffff}.statrow[class*="ability-"] .bar>span{background:var(--ability)}.statrow[class*="ability-"] b,.ability-legend span{color:var(--ability);font-weight:750}.ability-white .bar>span{box-shadow:0 0 7px #ffffff80}
 
 #merge-alert{max-width:min(420px,calc(100vw - 28px));border:2px solid #e6b16f;box-shadow:0 12px 64px #000b;padding:20px;text-align:center}#merge-alert::backdrop{background:#000d}#merge-alert .merge-celebration .figure{max-width:230px;margin:12px auto}#merge-alert button{width:100%;margin-top:8px}#merge-alert h1{color:#f4d15d}
+
+/* Lineup profile links: accessible buttons with a distinct text-link appearance. */
+.slot .profile-link,.order .profile-link{padding:5px 0;min-height:38px;max-width:100%;border:0;border-radius:4px;background:transparent;color:#9bd2ff;text-align:left;text-decoration:underline;text-underline-offset:3px;font-size:inherit;white-space:normal;overflow-wrap:anywhere;line-height:1.35}.profile-link:focus-visible{outline:2px solid #e6b16f;outline-offset:3px}.lineup-player{min-width:0}.pitcher-profiles{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}.order>span{min-width:0}.order>div{flex-shrink:0}
+
+.change-player-info{flex:1;min-width:0;overflow-wrap:anywhere}.change-player-info p{margin:4px 0}.change-player-info+button{flex-shrink:0}
