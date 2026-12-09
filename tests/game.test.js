@@ -201,3 +201,66 @@ test('manual wager leaves gym and League timers unchanged',()=>{
  if(a.lastWager.won){const b=a.collection.find(x=>x.id===a.lastWager.prize);assert.ok(b);assert.ok([F.get(stake.form).rarity,F.get(stake.form).rarity+1].includes(F.get(b.form).rarity))}
  const b=M.tick(a,C,a.idle.due,1);assert.deepEqual(b.state.lastWager,a.lastWager);
 });
+
+test('training is per owned copy, not retroactive, and capped at level 1000',()=>{
+ const s=M.create(91,C),b=s.collection[0],f=F.get(b.form),legacy=JSON.parse(JSON.stringify(s));
+ for(const x of legacy.collection)delete x.xp;
+ legacy.wins=10000;
+ assert.ok(M.migrate(legacy).collection.every(x=>M.levelOf(x)===1));
+ assert.equal(M.xpForLevel(2),20);assert.equal(M.MAX_LEVEL,1000);
+ const spare={id:String(s.nextId++),form:b.form,shiny:false,xp:0};s.collection.push(spare);
+ M.awardXP(s,{participants:[b.id,b.id]});assert.equal(b.xp,1);assert.equal(spare.xp,0);
+ b.xp=M.xpForLevel(100);assert.equal(M.levelOf(b),100);assert.equal(M.trainingBonus(b),1);
+ const normal={...b,xp:0};assert.deepEqual(M.attributes(f,b),M.attributes(f,normal).map(v=>v+1));
+ assert.deepEqual(M.pitchStats(f,b),M.pitchStats(f,normal).map(v=>v+1));
+ assert.equal(M.cost(f,b),M.cost(f,normal));
+ b.xp=M.MAX_XP;M.awardXP(s,{participants:[b.id]});assert.equal(b.xp,M.MAX_XP);assert.equal(M.levelOf(b),1000);assert.equal(M.trainingBonus(b),10);
+ assert.equal(M.trainedRating(100,b),110);assert.equal(M.trainedRating(100,{...b,shiny:true}),110);
+ const r=M.battle(s,C,0);assert.ok(r.lastGym.participants.length>=9);assert.equal(r.collection.find(x=>x.id===spare.id).xp,0);
+ for(const x of s.collection){const y=r.collection.find(z=>z.id===x.id);assert.equal(y.xp,Math.min(M.MAX_XP,x.xp+Number(r.lastGym.participants.includes(x.id))))}
+});
+test('ability color boundaries, including trained ratings above 100',()=>{
+ assert.deepEqual([1,29,30,49,50,69,70,99,100,101,110].map(M.abilityBand),['red','red','yellow','yellow','green','green','blue','blue','blue','white','white']);
+});
+test('100 League championships retroactively raise max roster allowance',()=>{
+ const s=M.create(92,C);s.wins=10000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=99;
+ assert.equal(M.maxAllowance(s),1100);assert.equal(M.allowance(s),1100);
+ s.league.titles=100;assert.equal(M.maxAllowance(M.migrate(s)),1500);assert.equal(M.allowance(s),1500);
+});
+test('gym estate unlock, paid upgrades and independent defense/production',()=>{
+ let s=M.create(93,C),now=1000000;assert.throws(()=>M.estateCommand(s,C,'open',now),/Win the League/);
+ s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;s.league.wins=20;
+ s=M.beginIdle(s,C,'highest',0,now);s=M.beginLeagueIdle(s,C,now);
+ s=M.estateCommand(s,C,'open',now);assert.equal(s.estate.level,1);assert.ok(s.estate.defending);
+ assert.throws(()=>M.estateCommand(s,C,'upgrade-gym',now),/Not enough BP/);
+ s.bp=2000000;const bp=s.bp;
+ s=M.estateCommand(s,C,'upgrade-gym',now);assert.equal(s.estate.level,2);assert.equal(s.bp,bp-10000);
+ s=M.estateCommand(s,C,'upgrade-factory',now);assert.equal(s.estate.factoryLevel,1);assert.equal(s.bp,bp-35000);
+ assert.throws(()=>M.estateCommand(s,C,'set-tier',now,1),/tier locked/);
+ s=M.estateCommand(s,C,'build-shiny',now);assert.ok(s.estate.shinyBuilt);
+ assert.equal(s.estate.shinyDue,now+M.SHINY_FACTORY_MS);
+ const due=now+1000;s.idle.due=due;s.leagueIdle.due=due;s.estate.defenseDue=due;s.estate.factoryDue=due;
+ const r=M.tick(s,C,due,4);assert.equal(r.gymCompleted,1);assert.equal(r.leagueCompleted,1);assert.equal(r.defenseCompleted,1);assert.equal(r.factoryCompleted,1);
+ assert.equal(r.state.estate.defenses,1);assert.equal(r.state.estate.produced,1);assert.ok(r.state.lastDefense.reward>0);
+ assert.equal(r.state.estate.shinyDue,s.estate.shinyDue);
+ assert.ok(r.state.collection.some(x=>x.id===r.state.estate.lastProduced&&F.get(x.form).rarity===0));
+ const paused=M.estateCommand(r.state,C,'pause-defense',due);
+ assert.ok(paused.estate.producing&&paused.estate.shinyProducing&&paused.leagueIdle.active);
+ assert.equal(paused.idle.mode,'highest');assert.equal(paused.estate.defending,false);
+ const stopped=M.stopAllIdle(paused);assert.equal(stopped.estate.producing,false);assert.equal(stopped.estate.shinyProducing,false);
+});
+test('weekly Shiny factory persists deadline and guarantees a Shiny',()=>{
+ let s=M.create(94,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
+ s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
+ const due=s.estate.shinyDue,n=s.collection.length;
+ assert.equal(M.SHINY_FACTORY_WEIGHTS.reduce((a,b)=>a+b),1000000);
+ assert.equal(M.tick(s,C,due-1).state,s);
+ const r=M.tick(JSON.parse(JSON.stringify(s)),C,due,1);
+ assert.equal(r.shinyCompleted,1);assert.equal(r.state.collection.length,n+1);
+ assert.ok(r.state.collection.find(b=>b.id===r.state.estate.lastShiny).shiny);
+ assert.equal(r.state.estate.shinyDue,due+M.SHINY_FACTORY_MS);
+ assert.equal(M.tick(r.state,C,due).completed,0);
+ const later=M.tick(r.state,C,due+7*M.SHINY_FACTORY_MS,10);
+ assert.equal(later.shinyCompleted,7);assert.equal(later.state.estate.shinyProduced,8);
+});
