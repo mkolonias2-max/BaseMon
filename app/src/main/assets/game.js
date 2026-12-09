@@ -27,7 +27,8 @@ const OFFLINE_MS=86400000;
 const MAX_LEVEL=1000;
 const SHINY_FACTORY_COST=1000000, SHINY_FACTORY_MS=7*86400000;
 const SHINY_FACTORY_WEIGHTS=[850000,120000,25000,4500,450,50];
-const GYM_UPGRADE_COST=[0,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000];
+const MAX_GYM_LEVEL=100;
+const GYM_UPGRADE_COST=[0,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000,...Array.from({length:MAX_GYM_LEVEL-10},(_,i)=>5500000+i*500000)];
 const FACTORY_UPGRADE_COST=[25000,100000,350000,1000000,3000000,10000000];
 const FACTORY_MS=[120000,600000,1800000,7200000,21600000,86400000];
 function xpForLevel(level){const n=level-1;return 20*n+n*(n-1)/2}
@@ -36,7 +37,7 @@ function levelOf(b){let lo=1,hi=MAX_LEVEL;const xp=b.xp??0;while(lo<hi){const m=
 function trainingBonus(b){return Math.floor(levelOf(b)/100)}
 function awardXP(s,result){const played=new Set(result.participants||[]);for(const b of s.collection)if(played.has(b.id))b.xp=Math.min(MAX_XP,(b.xp??0)+1)}
 function emptyEstate(){return {level:0,defending:false,defenseDue:0,defenses:0,wins:0,losses:0,draws:0,earned:0,factoryLevel:0,factoryTier:0,producing:false,factoryDue:0,produced:0,lastProduced:null,shinyBuilt:false,shinyProducing:false,shinyDue:0,shinyProduced:0,lastShiny:null}}
-function defenseDuration(e){return (32-2*e.level)*1000}
+function defenseDuration(e){return (121-clamp(e.level,1,MAX_GYM_LEVEL))*1000}
 function factoryDuration(e){return FACTORY_MS[e.factoryTier]}
 function estateUnlocked(s){return (s.league?.titles??0)>0&&s.badges.length===GYMS.length}
 
@@ -110,7 +111,7 @@ function validate(s,catalog,allowEmpty=false,allowOverCap=false){
  if(s.estate){
   const e=s.estate;
   assert(['level','defenseDue','defenses','wins','losses','draws','earned','factoryLevel','factoryTier','factoryDue','produced','shinyDue','shinyProduced'].every(k=>Number.isSafeInteger(e[k])&&e[k]>=0),'Invalid gym estate');
-  assert(e.level<=10&&e.factoryLevel<=6&&e.factoryTier<Math.max(1,e.factoryLevel)&&typeof e.defending==='boolean'&&typeof e.producing==='boolean'&&typeof e.shinyBuilt==='boolean'&&typeof e.shinyProducing==='boolean','Invalid facility level');
+  assert(e.level<=MAX_GYM_LEVEL&&e.factoryLevel<=6&&e.factoryTier<Math.max(1,e.factoryLevel)&&typeof e.defending==='boolean'&&typeof e.producing==='boolean'&&typeof e.shinyBuilt==='boolean'&&typeof e.shinyProducing==='boolean','Invalid facility level');
   assert(e.wins+e.losses+e.draws===e.defenses&&(!e.level||estateUnlocked(s))&&(!e.factoryLevel||e.level>0)&&(!e.shinyBuilt||e.level>0),'Invalid estate record');
   assert((!e.defending||e.level>0&&e.defenseDue>0)&&(!e.producing||e.factoryLevel>0&&e.factoryDue>0)&&(!e.shinyProducing||e.shinyBuilt&&e.shinyDue>0),'Invalid estate timer');
  }
@@ -440,7 +441,7 @@ function estateCommand(s,catalog,action,now,tier=0){
  function pay(bp){assert(next.bp>=bp,'Not enough BP');next.bp-=bp}
  if(action==='open'){assert(!e.level,'Gym already open');validate(next,catalog);e.level=1;e.defending=true;e.defenseDue=now+defenseDuration(e)}
  else{assert(e.level>0,'Open your gym first');
-  if(action==='upgrade-gym'){assert(e.level<10,'Gym fully upgraded');pay(GYM_UPGRADE_COST[e.level]);e.level++;if(e.defending)e.defenseDue=now+defenseDuration(e)}
+  if(action==='upgrade-gym'){assert(e.level<MAX_GYM_LEVEL,'Gym fully upgraded');pay(GYM_UPGRADE_COST[e.level]);e.level++;if(e.defending)e.defenseDue=now+defenseDuration(e)}
   else if(action==='defend'){validate(next,catalog);if(!e.defending){e.defending=true;e.defenseDue=now+defenseDuration(e)}}
   else if(action==='pause-defense'){e.defending=false;e.defenseDue=0}
   else if(action==='upgrade-factory'){assert(e.factoryLevel<6,'Factory fully upgraded');pay(FACTORY_UPGRADE_COST[e.factoryLevel]);e.factoryLevel++;if(e.factoryLevel===1){e.factoryTier=0;e.producing=true;e.factoryDue=now+factoryDuration(e)}}
@@ -554,6 +555,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

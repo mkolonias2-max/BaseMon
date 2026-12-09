@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.14-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.15-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -68,3 +68,6 @@ Manual Shiny fusion recipes (1/2/3/4/5/6 Shinies plus 4/8/12/16/20/24 ordinary d
 
 ## v0.1.14
 Selecting a navigation tab near either horizontal edge smoothly reveals up to two adjacent tabs while keeping the selected tab visible. Automated updates retain the existing tab nodes and scroll position. No save or gameplay changes.
+
+## v0.1.15
+Personal gym level cap increased to 100. Challenger intervals range from 120 to 21 seconds; existing upgrade prices through level 10 remain intact, and later upgrades increase by 500,000 BP per level. Existing gym levels and progress are preserved.

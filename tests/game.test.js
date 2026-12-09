@@ -485,3 +485,27 @@ test('tab navigation nudges toward clipped neighbors and keeps active tab visibl
  assert.ok(ui.includes('render();nudgeNav(screen)'));
  assert.ok(ui.includes('nav.children.length!==NAV_TABS.length'));
 });
+
+test('personal gym extends to level 100 with longer challenger intervals and preserved early prices',()=>{
+ let s=M.create(207,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ assert.equal(M.MAX_GYM_LEVEL,100);assert.equal(M.GYM_UPGRADE_COST.length,100);
+ assert.deepEqual(M.GYM_UPGRADE_COST.slice(0,10),[0,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000]);
+ s=M.estateCommand(s,C,'open',now);assert.equal(s.estate.defenseDue,now+120000);
+ s.bp=3000000000;
+ const startBP=s.bp;
+ for(let level=2;level<=100;level++){
+  const price=M.GYM_UPGRADE_COST[level-1],before=s.bp;
+  s=M.estateCommand(s,C,'upgrade-gym',now);
+  assert.equal(s.estate.level,level);assert.equal(s.bp,before-price);
+  assert.equal(M.defenseDuration(s.estate),(121-level)*1000);
+  assert.equal(s.estate.defenseDue,now+(121-level)*1000);
+ }
+ assert.equal(startBP-s.bp,M.GYM_UPGRADE_COST.reduce((a,b)=>a+b,0));
+ assert.equal(M.GYM_UPGRADE_COST[99],50000000);
+ assert.throws(()=>M.estateCommand(s,C,'upgrade-gym',now),/fully upgraded/);
+ const due=s.estate.defenseDue,restored=M.migrate(JSON.parse(JSON.stringify(s)));
+ assert.equal(restored.estate.level,100);assert.equal(restored.estate.defenseDue,due);
+ const r=M.tick(restored,C,due,1);assert.equal(r.defenseCompleted,1);
+ assert.equal(r.state.estate.defenseDue,due+21000);
+ assert.ok([2500,5000,10000].includes(r.state.lastDefense.reward));
+});
