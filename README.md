@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.8-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.9-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -50,3 +50,6 @@ Change Player sorts by descending roster cost by default, with ascending cost, e
 
 ## v0.1.8
 Collection position sorting in lineup-slot order, with cost descending within each group. Exact eligibility position filter includes multi-position players and combines with existing search and sorting. No save format changes.
+
+## v0.1.9
+Wager stakes are grouped by descending rarity with existing rarity colors, then sorted by cost. Explicit stake selection and confirmation remain mandatory. Collection can exclude active lineup copies independently of other filters. No rules or save schema changes.

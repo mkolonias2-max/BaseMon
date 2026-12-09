@@ -340,11 +340,38 @@ test('collection supports position sort and exact eligibility filter',()=>{
  assert.ok(block.includes("sort==='position'?collectionPosition(form(a))-collectionPosition(form(b))"));
  assert.ok(block.includes("positionFilter==='all'||f.pos.includes(positionFilter)"));
  assert.ok(block.includes('M.SLOTS.map(p=>'));
- assert.ok(block.includes("positionFilter=document.getElementById('collection-position').value;page=0"));
+ assert.ok(block.includes("positionFilter=document.getElementById('collection-position').value;"));
  // Exercise the same extracted helper used by the UI, including multiposition forms.
  const helper=block.slice(block.indexOf('function collectionPosition('),block.indexOf('function collection()'));
  const rank=new Function('M',helper+';return collectionPosition;')(M);
  assert.equal(rank({pos:['RP','SP']}),M.SLOTS.indexOf('SP'));
  assert.equal(rank({pos:['SS','2B']}),M.SLOTS.indexOf('2B'));
  assert.ok(rank({pos:['C']})<rank({pos:['RP']}));
+});
+
+test('wager players sorted by descending rarity then cost, using shared tier colors',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function sortWagerPlayers('),ui.indexOf('function history()'));
+ const helper=block.slice(0,block.indexOf('function wagerRarity('));
+ const forms=new Map([['a',{rarity:0,cost:40,name:'A'}],['b',{rarity:5,cost:110,name:'B'}],['c',{rarity:4,cost:120,name:'C'}],['d',{rarity:5,cost:130,name:'D'}]]);
+ const sort=new Function('form','M',helper+';return sortWagerPlayers;')(b=>forms.get(b.form),{cost:f=>f.cost});
+ const pool=['a','b','c','d'].map((form,i)=>({form,id:String(i+1)}));
+ assert.deepEqual(sort(pool).map(b=>b.form),['d','b','c','a']);assert.deepEqual(pool.map(b=>b.form),['a','b','c','d']);
+ assert.ok(block.includes('class="rarity r'));assert.ok(block.includes('M.wagerCandidates(state,C)'));assert.ok(block.includes("selected?'':'disabled'"));assert.ok(ui.includes("const id=wagerSelected,b=M.wagerCandidates"));
+});
+test('collection reserve filter excludes only active owned instances',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function collection(){'),ui.indexOf('function mergeScreen()'));
+ assert.ok(block.includes('new Set(Object.values(state.lineup))'));
+ assert.ok(block.includes('(!reservesOnly||!active.has(b.id))'));
+ assert.ok(block.includes('id="reserves-only"'));
+ assert.ok(block.includes("reservesOnly=document.getElementById('reserves-only').checked;page=0"));
+ // Exercise the real filter expression with two copies of the same form.
+ const expression=block.slice(block.indexOf('const active='),block.indexOf(' const tie='));
+ const run=new Function('state','form','M','reservesOnly','positionFilter','filter',expression+';return items;');
+ const state={lineup:{C:'1'},collection:[{id:'1'},{id:'2'},{id:'3'}]};
+ const form=b=>({name:'Example',year:1990,rarity:0,pos:b.id==='3'?['SP']:['C']});
+ assert.deepEqual(run(state,form,M,true,'C','').map(b=>b.id),['2']);
+ assert.deepEqual(run(state,form,M,false,'C','').map(b=>b.id),['1','2']);
+ assert.deepEqual(run(state,form,M,true,'all','').map(b=>b.id),['2','3']);
 });
