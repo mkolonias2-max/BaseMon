@@ -342,7 +342,7 @@ test('collection supports position sort and exact eligibility filter',()=>{
  assert.ok(block.includes('M.SLOTS.map(p=>'));
  assert.ok(block.includes("positionFilter=document.getElementById('collection-position').value;"));
  // Exercise the same extracted helper used by the UI, including multiposition forms.
- const helper=block.slice(block.indexOf('function collectionPosition('),block.indexOf('function collection()'));
+ const helper=block.slice(block.indexOf('function collectionPosition('),block.indexOf('function duplicatePeople('));
  const rank=new Function('M',helper+';return collectionPosition;')(M);
  assert.equal(rank({pos:['RP','SP']}),M.SLOTS.indexOf('SP'));
  assert.equal(rank({pos:['SS','2B']}),M.SLOTS.indexOf('2B'));
@@ -365,15 +365,15 @@ test('collection reserve filter excludes only active owned instances',()=>{
  assert.ok(block.includes('new Set(Object.values(state.lineup))'));
  assert.ok(block.includes('(!reservesOnly||!active.has(b.id))'));
  assert.ok(block.includes('id="reserves-only"'));
- assert.ok(block.includes("reservesOnly=document.getElementById('reserves-only').checked;page=0"));
+ assert.ok(block.includes("reservesOnly=document.getElementById('reserves-only').checked;"));
  // Exercise the real filter expression with two copies of the same form.
  const expression=block.slice(block.indexOf('const active='),block.indexOf(' const tie='));
- const run=new Function('state','form','M','reservesOnly','positionFilter','filter',expression+';return items;');
+ const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople',expression+';return items;');
  const state={lineup:{C:'1'},collection:[{id:'1'},{id:'2'},{id:'3'}]};
  const form=b=>({name:'Example',year:1990,rarity:0,pos:b.id==='3'?['SP']:['C']});
- assert.deepEqual(run(state,form,M,true,'C','').map(b=>b.id),['2']);
- assert.deepEqual(run(state,form,M,false,'C','').map(b=>b.id),['1','2']);
- assert.deepEqual(run(state,form,M,true,'all','').map(b=>b.id),['2','3']);
+ assert.deepEqual(run(state,form,M,true,'C','',false,()=>new Set()).map(b=>b.id),['2']);
+ assert.deepEqual(run(state,form,M,false,'C','',false,()=>new Set()).map(b=>b.id),['1','2']);
+ assert.deepEqual(run(state,form,M,true,'all','',false,()=>new Set()).map(b=>b.id),['2','3']);
 });
 
 test('wager profiles open the owned copy independently of stake selection',()=>{
@@ -410,4 +410,28 @@ test('Shiny Factory completion queues one mandatory notice per item without chan
  assert.equal(restored.mergeNotices.length,0);assert.equal(restored.noticeSeq,4);assert.equal(restored.autoMergeCount,1);
  const future=M.tick(restored,C,due+3*M.SHINY_FACTORY_MS,1).state;
  assert.equal(future.mergeNotices[0].seq,5);assert.equal(future.mergeNotices[0].kind,'shiny-factory');
+});
+
+test('duplicate filters count all owned copies by identity, not season or visible subset',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const helper=ui.slice(ui.indexOf('function duplicatePeople('),ui.indexOf('function collection()'));
+ const duplicates=new Function(helper+';return duplicatePeople;')();
+ const collection=[{id:'1',form:'a'},{id:'2',form:'b'},{id:'3',form:'c'},{id:'4',form:'d'}];
+ const forms={a:{person:'p1',year:1990,pos:['C'],name:'One',rarity:1},b:{person:'p1',year:1991,pos:['DH'],name:'One',rarity:1},c:{person:'p2',year:1990,pos:['C'],name:'Two',rarity:1},d:{person:'p3',year:1990,pos:['C'],name:'One',rarity:1}};
+ const lookup=b=>forms[b.form];
+ assert.deepEqual([...duplicates(collection,lookup)],['p1']);
+ const block=ui.slice(ui.indexOf('function collection(){'),ui.indexOf('function mergeScreen()'));
+ const expr=block.slice(block.indexOf('const active='),block.indexOf(' const tie='));
+ const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople',expr+';return items;');
+ const state={lineup:{C:'1'},collection};
+ assert.deepEqual(run(state,lookup,M,false,'all','',true,duplicates).map(b=>b.id),['1','2']);
+ assert.deepEqual(run(state,lookup,M,true,'DH','',true,duplicates).map(b=>b.id),['2']);
+ assert.deepEqual(run(state,lookup,M,true,'C','',true,duplicates).map(b=>b.id),[]);
+ assert.deepEqual(run(state,lookup,M,false,'all','',false,duplicates).map(b=>b.id),['1','2','3','4']);
+ const wager=ui.slice(ui.indexOf('function wagers(){'),ui.indexOf('function history()'));
+ assert.ok(wager.includes('duplicatePeople(state.collection,form)'));
+ assert.ok(wager.includes('eligible.filter(b=>!wagerDuplicatesOnly||duplicates.has(form(b).person))'));
+ assert.ok(wager.includes('if(!selected)wagerSelected=null'));
+ assert.ok(wager.includes('id="wager-duplicates-only"'));
+ assert.ok(block.includes('id="collection-duplicates-only"'));
 });

@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.11-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.12-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -59,3 +59,6 @@ View the full owned bobblehead profile from each wager candidate and the selecte
 
 ## v0.1.11
 Weekly Shiny Factory outputs join the persistent mandatory reward popup queue. Each completion displays the new Shiny's name, season, rarity and positions. Existing merge notifications are retained, and offline completions are acknowledged individually. Previously produced Shinies are not re-announced. No production balance changes.
+
+## v0.1.12
+Independent Display only duplicates filters in Collection and Wagers. Counts all owned season forms sharing the same historical identity, includes all copies of repeated identities, and combines with existing filters and wager eligibility. Turning on the wager filter clears a hidden stake. No gameplay or save format changes.
