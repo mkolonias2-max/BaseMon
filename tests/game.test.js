@@ -17,6 +17,19 @@ test('real historical catalog and canonical rarity',()=>{
  assert.ok(C.some(f=>f.name==='Babe Ruth'&&f.rarity===5));
  for(const f of C) {assert.ok(f.year>=1871&&f.year<=2025);assert.ok(f.stats.every(x=>Number.isInteger(x)&&x>=1&&x<=100));assert.ok(f.pos.every(x=>M.SLOTS.includes(x)))}
 });
+test('historical pitching workload and defense are non-degenerate',()=>{
+ const pitchers=C.filter(f=>f.line[3]>0&&f.pos.some(p=>p==='SP'||p==='RP'));
+ assert.ok(pitchers.length>1000);
+ assert.ok(new Set(pitchers.map(f=>f.pitch[3])).size>=20);
+ assert.ok(pitchers.some(f=>f.pitch[3]===92));
+ assert.ok(pitchers.some(f=>f.pitch[3]>22&&f.pitch[3]<50));
+ const pedro=C.find(f=>f.person==='martipe02'&&f.year===2000);
+ assert.ok(pedro&&pedro.line[3]>600&&pedro.pitch[3]>=85);
+ assert.ok(C.some(f=>f.stats[2]>=95));
+ const kelly=C.filter(f=>f.person==='kellyki01');
+ assert.ok(kelly.length&&kelly.some(f=>f.stats[2]>=40));
+ for(const f of C)assert.ok(f.pitch.every(v=>Number.isInteger(v)&&v>=1&&v<=100));
+});
 test('starter is legal, historical, deterministic and complete',()=>{
  const s=M.create(2026,C),t=M.create(2026,C);
  assert.deepEqual(s,t);assert.equal(s.collection.length,11);assert.equal(s.bp,0);assert.equal(M.allowance(s),550);

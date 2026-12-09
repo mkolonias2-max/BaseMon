@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.16-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.17-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -74,3 +74,6 @@ Personal gym level cap increased to 100. Challenger intervals range from 120 to 
 
 ## v0.1.16
 Promoted Rogers Hornsby, Eddie Collins and Nap Lajoie (2B), and Cal Ripken Jr. and Ozzie Smith (SS), from Legendary to Mythical for every season form. The Mythical catalog now contains 28 distinct identities, up from 23; no other players were demoted. Existing form IDs and individual performance grades are unchanged. Standard Mythical roster-cost rules apply to the promoted players, including already owned copies.
+
+## v0.1.17
+Corrected the case-sensitive Lahman IPouts import, restored real pitching workloads, HP, rate estimates and roster-cost calculations, and added required-column validation for all imported tables. Missing batters faced are estimated per stint from recorded outs, hits, walks and hit batters; missing event rates use neutral priors rather than invented zero counts. Stamina retains the existing 22–92 observed-workload scale; missing workload is neutral. Defense is now relative to season, league and position (season-position fallback for sparse leagues), with small-sample shrinkage and a range-factor proxy for positions with adequate recorded innings. The 1–100 scale can reward outstanding defense; missing usable fielding data defaults to 50. Range factor is not equivalent to modern tracking metrics and historical data can be incomplete. All 28 Mythical identities, form IDs and save structure remain unchanged. Recalculated roster prices may put existing lineups above the cap; the existing lineup-management workflow applies. Batting formulas and pack odds are unchanged.
