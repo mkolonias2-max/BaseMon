@@ -375,3 +375,15 @@ test('collection reserve filter excludes only active owned instances',()=>{
  assert.deepEqual(run(state,form,M,false,'C','').map(b=>b.id),['1','2']);
  assert.deepEqual(run(state,form,M,true,'all','').map(b=>b.id),['2','3']);
 });
+
+test('wager profiles open the owned copy independently of stake selection',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function wagerProfile('),ui.indexOf('function history()'));
+ const helper=block.slice(0,block.indexOf('function wagers()'));
+ const profile=new Function('button','attrs','esc','form',helper+';return wagerProfile;')((action,label,attributes,cls)=>({action,label,attributes,cls}),b=>'data-id="'+b.id+'"',String,b=>({name:'Example',year:1990}));
+ const link=profile({id:'42'});
+ assert.equal(link.action,'detail');assert.ok(link.attributes.includes('data-id="42"'));
+ assert.ok(block.includes("+'</button>'+wagerProfile(b)+'</div>'"));
+ assert.ok(block.includes('wagerProfile(selected)'));
+ assert.ok(ui.includes("else if(a==='detail')detail(id)"));
+});

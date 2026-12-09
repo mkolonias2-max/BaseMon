@@ -11,3 +11,6 @@
 
 /* Use ordinary HTML buttons rather than native select options for reliable rarity colors. */
 .wager-list{display:grid;gap:7px}.wager-tier{margin:12px 0 2px}.wager-tier .rarity{font-size:13px;padding:5px 10px}.wager-player{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;gap:8px;min-height:64px;background:#17383b;border:1px solid #41605e}.wager-player.selected{border:2px solid #e6b16f;background:#28474a}.wager-player-info{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere;flex:1}.wager-player .rarity{flex-shrink:0;white-space:nowrap;color:#fff}.wager-player:focus-visible{outline:2px solid #e6b16f;outline-offset:2px}.reserve-filter{display:flex;align-items:center;gap:8px;margin:12px 0;color:#f7ecd5;font-size:14px}.reserve-filter input{display:inline-block;width:20px;height:20px;margin:0;accent-color:#e6b16f}
+
+/* Separate wager inspection and stake selection; no nested buttons. */
+.wager-entry{display:flex;flex-direction:column;gap:4px;padding-bottom:5px}.wager-entry .wager-profile{align-self:flex-end;min-height:44px;background:transparent;color:#9bd2ff;text-decoration:underline;text-underline-offset:3px}.wager-profile:focus-visible{outline:2px solid #e6b16f;outline-offset:2px}
