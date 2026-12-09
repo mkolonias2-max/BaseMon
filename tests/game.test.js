@@ -387,3 +387,27 @@ test('wager profiles open the owned copy independently of stake selection',()=>{
  assert.ok(block.includes('wagerProfile(selected)'));
  assert.ok(ui.includes("else if(a==='detail')detail(id)"));
 });
+
+test('Shiny Factory completion queues one mandatory notice per item without changing merge counts',()=>{
+ let s=M.create(195,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
+ s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
+ // Model an old save with an unacknowledged merge and no shared notice counter.
+ delete s.noticeSeq;s.autoMergeCount=1;
+ const f=C.find(x=>x.rarity===1);
+ s.mergeNotices=[{seq:1,fromTier:0,form:f.id,shiny:false,received:'old',slot:null}];
+ const due=s.estate.shinyDue;
+ assert.equal(M.tick(s,C,due-1).state,s);
+ const r=M.tick(s,C,due+2*M.SHINY_FACTORY_MS,3);
+ assert.equal(r.shinyCompleted,3);assert.equal(r.state.autoMergeCount,1);
+ assert.deepEqual(r.state.mergeNotices.map(n=>n.seq),[1,2,3,4]);
+ assert.ok(r.state.mergeNotices.slice(1).every(n=>n.kind==='shiny-factory'&&n.shiny&&r.state.collection.some(b=>b.id===n.received&&b.shiny&&b.form===n.form)));
+ let restored=M.migrate(JSON.parse(JSON.stringify(r.state)));
+ assert.deepEqual(restored.mergeNotices,r.state.mergeNotices);
+ assert.equal(M.tick(restored,C,due+2*M.SHINY_FACTORY_MS).completed,0);
+ assert.throws(()=>M.acknowledgeMerge(restored,C,2),/out of order/);
+ for(const seq of [1,2,3,4])restored=M.acknowledgeMerge(restored,C,seq);
+ assert.equal(restored.mergeNotices.length,0);assert.equal(restored.noticeSeq,4);assert.equal(restored.autoMergeCount,1);
+ const future=M.tick(restored,C,due+3*M.SHINY_FACTORY_MS,1).state;
+ assert.equal(future.mergeNotices[0].seq,5);assert.equal(future.mergeNotices[0].kind,'shiny-factory');
+});

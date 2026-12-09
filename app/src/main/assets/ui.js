@@ -51,10 +51,13 @@ function showMergeNotice(){
  if(!n){existing?.remove();return}
  if(existing?.dataset.seq===String(n.seq))return;
  existing?.remove();
- const f=F.get(n.form),d=document.createElement('dialog');d.id='merge-alert';d.dataset.seq=String(n.seq);
+ const f=F.get(n.form),d=document.createElement('dialog'),factory=n.kind==='shiny-factory';d.id='merge-alert';d.dataset.seq=String(n.seq);
  d.setAttribute('aria-labelledby','merge-title');d.addEventListener('cancel',e=>e.preventDefault());
  const virtual={id:n.received,form:n.form,shiny:n.shiny,xp:0};
- d.innerHTML='<div class="merge-celebration"><p class="muted">AUTOMATIC EXCHANGE · '+state.mergeNotices.length+' awaiting acknowledgement</p><h1 id="merge-title">'+(n.fromTier===5?'Shiny upgrade!':'Tier raised!')+'</h1><div class="figure '+(n.shiny?'shiny':'')+'"><span class="rarity r'+f.rarity+'">'+esc(M.RARITY[f.rarity])+(n.shiny?' · ✦ Shiny':'')+'</span>'+toy(virtual)+'<strong>'+esc(f.name)+'</strong><small>'+f.year+' · '+esc(f.pos.join('/'))+'</small></div><p>'+M.MERGE_COUNTS[n.fromTier]+' '+esc(M.RARITY[n.fromTier])+' duplicates exchanged for '+(n.fromTier===5?'a Shiny upgrade':'a '+esc(M.RARITY[f.rarity])+' bobblehead')+'.</p>'+(n.slot?'<p><b>Active lineup:</b> '+esc(f.name)+' now occupies '+esc(n.slot)+'.</p>':'')+'<p>'+button('merge-ack','Tap to continue','data-seq="'+n.seq+'"','primary')+'</p></div>';
+ const heading=factory?'Shiny Factory': 'Automatic exchange';
+ const title=factory?'A new Shiny has arrived!':n.fromTier===5?'Shiny upgrade!':'Tier raised!';
+ const message=factory?'Your Shiny Factory has completed a seven-day production cycle. This '+esc(M.RARITY[f.rarity])+' Shiny has been added to your collection.':M.MERGE_COUNTS[n.fromTier]+' '+esc(M.RARITY[n.fromTier])+' duplicates exchanged for '+(n.fromTier===5?'a Shiny upgrade':'a '+esc(M.RARITY[f.rarity])+' bobblehead')+'.';
+ d.innerHTML='<div class="merge-celebration"><p class="muted">'+heading.toUpperCase()+' · '+state.mergeNotices.length+' awaiting acknowledgement</p><h1 id="merge-title">'+title+'</h1><div class="figure '+(n.shiny?'shiny':'')+'"><span class="rarity r'+f.rarity+'">'+esc(M.RARITY[f.rarity])+(n.shiny?' · ✦ Shiny':'')+'</span>'+toy(virtual)+'<strong>'+esc(f.name)+'</strong><small>'+f.year+' · '+esc(f.pos.join('/'))+'</small></div><p>'+message+'</p>'+(n.slot?'<p><b>Active lineup:</b> '+esc(f.name)+' now occupies '+esc(n.slot)+'.</p>':'')+'<p>'+button('merge-ack','Tap to continue','data-seq="'+n.seq+'"','primary')+'</p></div>';
  document.body.append(d);d.showModal();
 }
 function lineupProfile(slot){const b=owned(state.lineup[slot]);return button('detail',form(b).name+(b.shiny?' ✦':''),attrs(b)+' aria-label="View '+esc(form(b).name)+' bobblehead profile"','profile-link')}
