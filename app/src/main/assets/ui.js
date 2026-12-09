@@ -5,7 +5,7 @@ const M=globalThis.BaseMon,C=globalThis.BASEMON_CATALOG;
 if(!M||!Array.isArray(C)||!C.length){app.textContent='Historical catalog unavailable. Install a verified BaseMon build.';return}
 const F=M.index(C),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n.toLocaleString('en-US');
-let state=null,screen='Home',page=0,filter='',sort='newest',selectedSlot='C',changeSort='cost-desc',changePage=0,playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false;
+let state=null,screen='Home',page=0,filter='',sort='newest',positionFilter='all',selectedSlot='C',changeSort='cost-desc',changePage=0,playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false;
 const storage={load(){return globalThis.BaseMonStorage?BaseMonStorage.load():localStorage.getItem('basemon-v1')||''},write(s){if(globalThis.BaseMonStorage)return BaseMonStorage.write(s);localStorage.setItem('basemon-v1',s);return true}};
 function save(next){M.validate(next,C,false,true);const r=M.settleAutoMerges(next,C);M.validate(r.state,C,false,true);if(!storage.write(JSON.stringify(r.state)))throw Error('Save failed; previous game is unchanged');state=r.state;mergeWork=r.more}
 function notify(msg){notice.textContent=msg;notice.classList.add('show');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.classList.remove('show'),4000)}
@@ -24,11 +24,21 @@ function render(){
  (renderers[screen]||home)();
 }
 function home(){app.innerHTML='<h1>Your clubhouse</h1><p class="muted">Historical bobbleheads. Season forms. Baseball battles.</p><div class="metrics"><div class="metric"><small>Collection</small><b>'+state.collection.length+'</b></div><div class="metric"><small>Record</small><b>'+state.wins+'–'+state.losses+'</b></div><div class="metric"><small>Gym badges</small><b>'+state.badges.length+'/8</b></div></div><div class="panel"><h2>Active team</h2><p>Roster cost '+M.validate(state,C,false,true)+' / '+M.allowance(state)+'</p><div class="bar"><span style="width:'+100*M.validate(state,C,false,true)/M.allowance(state)+'%"></span></div><p>'+button('nav','Manage lineup','data-screen="Lineup"','primary')+' '+button('nav','Challenge a gym','data-screen="Gyms"')+'</p></div><div class="panel"><h2>Save backup</h2><p class="muted">Export a copy before installing a future update. Import restores your collection, BP, lineup and progression.</p>'+button('export-save','Export save')+' '+button('import-save','Import save')+'</div><div class="panel"><h2>Historical catalog</h2><p>'+money(C.length)+' season forms, 1871–2025. Rarity follows player identity, not season strength. All grades are provisional game estimates.</p><p class="muted">Source: SABR Lahman Baseball Database, 2025 release, created by Sean Lahman; CC BY-SA 3.0. Derived catalog adapted for BaseMon. Player illustrations are generic original stylized figures, not official likenesses. Unaffiliated with MLB.</p></div>'}
-function collection(){let items=state.collection.filter(b=>{const f=form(b);return (f.name+' '+f.year+' '+M.RARITY[f.rarity]+' '+f.pos.join(' ')+(b.shiny?' shiny':'')).toLowerCase().includes(filter.toLowerCase())});
- items.sort((a,b)=>sort==='rarity'?form(b).rarity-form(a).rarity:sort==='cost'?M.cost(form(b),b)-M.cost(form(a),a):sort==='name'?form(a).name.localeCompare(form(b).name):Number(b.id)-Number(a.id));
+const COLLECTION_SORTS=[['newest','Newest'],['rarity','Rarity'],['cost','Cost'],['name','Name'],['position','Position']];
+function collectionPosition(f){return Math.min(...f.pos.map(p=>{const i=M.SLOTS.indexOf(p);return i<0?M.SLOTS.length:i}),M.SLOTS.length)}
+function collection(){
+ let items=state.collection.filter(b=>{const f=form(b);return (positionFilter==='all'||f.pos.includes(positionFilter))&&(f.name+' '+f.year+' '+M.RARITY[f.rarity]+' '+f.pos.join(' ')+(b.shiny?' shiny':'')).toLowerCase().includes(filter.toLowerCase())});
+ const tie=(a,b)=>M.cost(form(b),b)-M.cost(form(a),a)||form(a).name.localeCompare(form(b).name)||Number(b.id)-Number(a.id);
+ items.sort((a,b)=>(sort==='rarity'?form(b).rarity-form(a).rarity:sort==='cost'?M.cost(form(b),b)-M.cost(form(a),a):sort==='name'?form(a).name.localeCompare(form(b).name):sort==='position'?collectionPosition(form(a))-collectionPosition(form(b)):Number(b.id)-Number(a.id))||tie(a,b));
  page=Math.min(page,Math.max(0,Math.ceil(items.length/20)-1));
- app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+['newest','rarity','cost','name'].map(x=>'<option '+(sort===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+'</p><div class="collection">'+items.slice(page*20,page*20+20).map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
+ app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+COLLECTION_SORTS.map(([x,label])=>'<option value="'+x+'" '+(sort===x?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Position <select id="collection-position"><option value="all" '+(positionFilter==='all'?'selected':'')+'>All positions</option>'+M.SLOTS.map(p=>'<option value="'+p+'" '+(positionFilter===p?'selected':'')+'>'+p+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+(sort==='position'?' · grouped by first eligible position':'')+'</p><div class="collection">'+items.slice(page*20,page*20+20).map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
 }
+function applyCollectionFilters(){
+ filter=document.getElementById('search').value;sort=document.getElementById('sort').value;positionFilter=document.getElementById('collection-position').value;page=0;render();
+}
+document.addEventListener('change',ev=>{
+ if(screen==='Collection'&&['sort','collection-position'].includes(ev.target.id)&&!state?.mergeNotices?.length)applyCollectionFilters();
+});
 function mergeScreen(){
  app.innerHTML='<h1>Automatic duplicate exchange</h1><p class="muted">Eligible spare duplicates merge automatically. Each exchange creates a guaranteed next-tier bobblehead, or upgrades a Mythical to Shiny. At least one copy of each historical player is retained. Shinies and trained reserves are protected. If an active figure is consumed, the new figure takes its position only when legal under the roster allowance.</p><div class="panel"><h2>Completed exchanges: '+money(state.autoMergeCount)+'</h2><p>Each exchange is announced in a mandatory tap-to-dismiss popup.</p></div>'+M.MERGE_COUNTS.map((n,t)=>{
   const available=M.autoCandidates(state,C,t,t!==5).length;
@@ -146,7 +156,7 @@ document.addEventListener('click',ev=>{
  else if(a==='nav'){screen=b.dataset.screen;if(screen==='Battle')battleKind='last';document.querySelector('dialog')?.remove();page=0;render()}
  else if(a==='export-save'){if(!globalThis.BaseMonStorage?.exportSave)throw Error('Backup export is available in the Android app');BaseMonStorage.exportSave(JSON.stringify(state))}
  else if(a==='import-save'){if(!globalThis.BaseMonStorage?.importSave)throw Error('Backup import is available in the Android app');if(!state||confirm('Choose a save file to replace your current playthrough. Export a backup first.'))BaseMonStorage.importSave()}
- else if(a==='filter'){filter=document.getElementById('search').value;sort=document.getElementById('sort').value;page=0;render()}
+ else if(a==='filter')applyCollectionFilters()
  else if(a==='prev'||a==='next'){page+=a==='prev'?-1:1;render()}
  else if(a==='detail')detail(id);
  else if(a==='sell'){const x=owned(id);if(!x)throw Error('Bobblehead no longer owned');const amount=M.sellPrice(form(x),x);if(confirm('Permanently sell '+form(x).name+' '+form(x).year+' (level '+M.levelOf(x)+') for '+money(amount)+' BP?')){const r=M.sellBobblehead(state,C,id);save(r.state);document.querySelector('dialog')?.remove();render();notify('Sold for '+money(r.amount)+' BP')}}

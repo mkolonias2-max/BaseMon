@@ -332,3 +332,19 @@ test('change player dialog sorts high-cost first and pages eligible owned copies
  assert.ok(ui.includes('form(b).pos.includes(slot)'));assert.ok(ui.includes('items.slice(changePage*pageSize,(changePage+1)*pageSize)'));
  assert.ok(ui.includes("changeSort=ev.target.value;changePage=0"));
 });
+
+test('collection supports position sort and exact eligibility filter',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('const COLLECTION_SORTS='),ui.indexOf('function mergeScreen()'));
+ assert.ok(block.includes("['position','Position']"));
+ assert.ok(block.includes("sort==='position'?collectionPosition(form(a))-collectionPosition(form(b))"));
+ assert.ok(block.includes("positionFilter==='all'||f.pos.includes(positionFilter)"));
+ assert.ok(block.includes('M.SLOTS.map(p=>'));
+ assert.ok(block.includes("positionFilter=document.getElementById('collection-position').value;page=0"));
+ // Exercise the same extracted helper used by the UI, including multiposition forms.
+ const helper=block.slice(block.indexOf('function collectionPosition('),block.indexOf('function collection()'));
+ const rank=new Function('M',helper+';return collectionPosition;')(M);
+ assert.equal(rank({pos:['RP','SP']}),M.SLOTS.indexOf('SP'));
+ assert.equal(rank({pos:['SS','2B']}),M.SLOTS.indexOf('2B'));
+ assert.ok(rank({pos:['C']})<rank({pos:['RP']}));
+});
