@@ -27,9 +27,9 @@ def aggregate(rows,keys):
     return data
 def grade(v):return round(max(1,min(100,v)))
 def rate(a,b,base=0):return a/b if b>0 else base
-MYTHICAL_IDS=set('ruthba01 bondsba01 willite01 musiast01 jacksjo01 ohtansh01 maddugr01 clemero02 dihigma01 kalinal01 johnswa01 paigesa01 jonesan01 gehrilo01 cobbty01 martipe02 henderi01 pujolal01 freemfr01 riverma01 benchjo01 wagneho01 kellyki01'.split())
-MYTHICAL_NAMES={norm(x) for x in ['Babe Ruth','Barry Bonds','Ted Williams','Stan Musial','Shoeless Joe Jackson','Joe Jackson','Shohei Ohtani','Greg Maddux','Roger Clemens','Martin Dihigo','Al Kaline','Walter Johnson','Satchel Paige','Andruw Jones','Lou Gehrig','Ty Cobb','Pedro Martinez','Rickey Henderson','Albert Pujols','Freddie Freeman','Mariano Rivera','Johnny Bench','Honus Wagner','King Kelly']}
-LEGENDARY_NAMES={norm(x) for x in ['Willie Mays','Hank Aaron','Josh Gibson','Oscar Charleston','Mickey Mantle','Ken Griffey','Ken Griffey Jr','Mike Schmidt','Randy Johnson','Sandy Koufax','Bob Gibson','Tom Seaver','Nolan Ryan','Roberto Clemente','Ichiro Suzuki','George Brett','Wade Boggs','Rod Carew','Joe DiMaggio','Frank Robinson','Jackie Robinson','Nap Lajoie','Tris Speaker','Rogers Hornsby','Jimmie Foxx','Mel Ott','Hank Greenberg','Eddie Collins','Pete Alexander','Grover Alexander','Cy Young','Christy Mathewson','Lefty Grove','Warren Spahn','Steve Carlton','Bob Feller','Carl Yastrzemski','Frank Thomas','Cal Ripken','Cal Ripken Jr','Mike Trout','Adrian Beltre','Chipper Jones','Brooks Robinson','Ozzie Smith','Ivan Rodriguez','Mike Piazza','Yogi Berra','Roy Campanella','Cool Papa Bell','Buck Leonard','Turkey Stearnes']}
+MYTHICAL_IDS=set('ruthba01 bondsba01 willite01 musiast01 jacksjo01 ohtansh01 maddugr01 clemero02 dihigma01 kalinal01 johnswa01 paigesa01 jonesan01 gehrilo01 cobbty01 martipe02 henderi01 pujolal01 freemfr01 riverma01 benchjo01 wagneho01 kellyki01 hornsro01 collied01 lajoina01 ripkeca01 smithoz01'.split())
+MYTHICAL_NAMES={norm(x) for x in ['Babe Ruth','Barry Bonds','Ted Williams','Stan Musial','Shoeless Joe Jackson','Joe Jackson','Shohei Ohtani','Greg Maddux','Roger Clemens','Martin Dihigo','Al Kaline','Walter Johnson','Satchel Paige','Andruw Jones','Lou Gehrig','Ty Cobb','Pedro Martinez','Rickey Henderson','Albert Pujols','Freddie Freeman','Mariano Rivera','Johnny Bench','Honus Wagner','King Kelly','Rogers Hornsby','Eddie Collins','Nap Lajoie','Cal Ripken','Cal Ripken Jr','Ozzie Smith']}
+LEGENDARY_NAMES={norm(x) for x in ['Willie Mays','Hank Aaron','Josh Gibson','Oscar Charleston','Mickey Mantle','Ken Griffey','Ken Griffey Jr','Mike Schmidt','Randy Johnson','Sandy Koufax','Bob Gibson','Tom Seaver','Nolan Ryan','Roberto Clemente','Ichiro Suzuki','George Brett','Wade Boggs','Rod Carew','Joe DiMaggio','Frank Robinson','Jackie Robinson','Tris Speaker','Jimmie Foxx','Mel Ott','Hank Greenberg','Pete Alexander','Grover Alexander','Cy Young','Christy Mathewson','Lefty Grove','Warren Spahn','Steve Carlton','Bob Feller','Carl Yastrzemski','Frank Thomas','Mike Trout','Adrian Beltre','Chipper Jones','Brooks Robinson','Ivan Rodriguez','Mike Piazza','Yogi Berra','Roy Campanella','Cool Papa Bell','Buck Leonard','Turkey Stearnes']}
 def main():
     people={r['playerID']:r for r in read('People')}
     bat=aggregate(read('Batting'),['G','AB','H','2B','3B','HR','BB','SO','SB','CS'])
@@ -41,7 +41,7 @@ def main():
     for r in read('AllstarFull'):stars[r['playerID']]+=1
     career=collections.Counter()
     for (p,y),a in app.items():career[p]+=a['G_all']
-    canonical_myths=[('ruthba01','Babe Ruth'),('bondsba01','Barry Bonds'),('willite01','Ted Williams'),('musiast01','Stan Musial'),('jacksjo01','Joe Jackson'),('ohtansh01','Shohei Ohtani'),('maddugr01','Greg Maddux'),('clemero02','Roger Clemens'),('dihigma01','Martin Dihigo'),('kalinal01','Al Kaline'),('johnswa01','Walter Johnson'),('paigesa01','Satchel Paige'),('jonesan01','Andruw Jones'),('gehrilo01','Lou Gehrig'),('cobbty01','Ty Cobb'),('martipe02','Pedro Martinez'),('henderi01','Rickey Henderson'),('pujolal01','Albert Pujols'),('freemfr01','Freddie Freeman'),('riverma01','Mariano Rivera'),('benchjo01','Johnny Bench'),('wagneho01','Honus Wagner'),('kellyki01','King Kelly')]
+    canonical_myths=[('ruthba01','Babe Ruth'),('bondsba01','Barry Bonds'),('willite01','Ted Williams'),('musiast01','Stan Musial'),('jacksjo01','Joe Jackson'),('ohtansh01','Shohei Ohtani'),('maddugr01','Greg Maddux'),('clemero02','Roger Clemens'),('dihigma01','Martin Dihigo'),('kalinal01','Al Kaline'),('johnswa01','Walter Johnson'),('paigesa01','Satchel Paige'),('jonesan01','Andruw Jones'),('gehrilo01','Lou Gehrig'),('cobbty01','Ty Cobb'),('martipe02','Pedro Martinez'),('henderi01','Rickey Henderson'),('pujolal01','Albert Pujols'),('freemfr01','Freddie Freeman'),('riverma01','Mariano Rivera'),('benchjo01','Johnny Bench'),('wagneho01','Honus Wagner'),('kellyki01','King Kelly'),('hornsro01','Rogers Hornsby'),('collied01','Eddie Collins'),('lajoina01','Nap Lajoie'),('ripkeca01','Cal Ripken Jr'),('smithoz01','Ozzie Smith')]
     known={p for p,y in set(bat)|set(pit)|set(app)}
     chosen=set()
     for pid,name in canonical_myths:
@@ -50,6 +50,7 @@ def main():
             aliases={norm(name)}
             if pid=='jacksjo01':aliases.add(norm('Shoeless Joe Jackson'))
             if pid=='kellyki01':aliases.add(norm('Mike Kelly'))
+            if pid=='ripkeca01':aliases.add(norm('Cal Ripken'))
             candidates=[p for p,r in people.items() if p in known and norm(' '.join(filter(None,[r.get('nameFirst'),r.get('nameLast')]))) in aliases]
         if not candidates:raise ValueError('Missing canonical Mythical: '+name)
         chosen.add(max(candidates,key=lambda p:(p==pid,career[p],p)))
@@ -110,7 +111,7 @@ def main():
         cost=floor+max(0,math.floor((strength-45)*.9+.5)) if r>=2 else max(floor,math.floor(strength*.85+5+.5))
         out.append({'id':p+':'+str(y),'person':p,'name':name,'year':y,'rarity':r,'pos':pos,'stats':stats,'pitch':pitch,'contact':contact,'cost':cost,'feat':feat,'hand':person.get('bats') or '?','line':[ab,b['H'],b['HR'],q['IPOuts'],q['SO']]})
     if len(out)<30000:raise ValueError('Historical catalog incomplete')
-    if len(myths)!=23:raise ValueError(f'Expected 23 distinct Mythicals, found {len(myths)}: {sorted(myths)}')
+    if len(myths)!=28:raise ValueError(f'Expected 28 distinct Mythicals, found {len(myths)}: {sorted(myths)}')
     for slot in ('C','1B','2B','3B','SS','LF','CF','RF','DH','SP','RP'):
         if not any(slot in x['pos'] and x['year']<=1979 for x in out):raise ValueError('Starter pool missing '+slot)
     if not any(x['feat']=='Game 7 Relief' for x in out):raise ValueError('Historic feat missing')

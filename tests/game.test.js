@@ -6,7 +6,13 @@ const C=globalThis.BASEMON_CATALOG,F=M.index(C);
 test('real historical catalog and canonical rarity',()=>{
  assert.ok(C.length>30000);
  assert.equal(new Set(C.map(f=>f.id)).size,C.length);
- assert.equal(new Set(C.filter(f=>f.rarity===5).map(f=>f.person)).size,23);
+ assert.equal(new Set(C.filter(f=>f.rarity===5).map(f=>f.person)).size,28);
+ for(const [names,slot] of [[['Rogers Hornsby'],'2B'],[['Eddie Collins'],'2B'],[['Nap Lajoie'],'2B'],[['Cal Ripken','Cal Ripken Jr','Cal Ripken Jr.'],'SS'],[['Ozzie Smith'],'SS']]){
+  const forms=C.filter(f=>names.includes(f.name)&&f.rarity===5);
+  assert.equal(new Set(forms.map(f=>f.person)).size,1,names[0]);
+  assert.ok(forms.some(f=>f.pos.includes(slot)),names[0]+' position');
+  assert.ok(C.filter(f=>f.person===forms[0].person).every(f=>f.rarity===5),names[0]+' all season forms');
+ }
  assert.ok(C.some(f=>f.name==='Madison Bumgarner'&&f.year===2014&&f.feat==='Game 7 Relief'&&f.pos.includes('RP')));
  assert.ok(C.some(f=>f.name==='Babe Ruth'&&f.rarity===5));
  for(const f of C) {assert.ok(f.year>=1871&&f.year<=2025);assert.ok(f.stats.every(x=>Number.isInteger(x)&&x>=1&&x<=100));assert.ok(f.pos.every(x=>M.SLOTS.includes(x)))}
