@@ -61,7 +61,7 @@ function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+
 function stageCap(gym,stage){return GYMS[gym].cap-[90,60,30,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
 function emptyLeagueIdle(){return {active:false,due:0,battles:0,wins:0,earned:0,elapsed:0}}
-function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
+function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
@@ -80,7 +80,7 @@ function trainedRating(v,b){return clamp(v+(b.shiny?5:0),1,100)+trainingBonus(b)
 function attributes(f,b){return f.stats.map(v=>trainedRating(v,b))}
 function pitchStats(f,b){return f.pitch.map(v=>trainedRating(v,b))}
 function create(seed,catalog){
- const s={version:1,estate:emptyEstate(),inventoryHistory:[],idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,history:[],last:null,starter:true};
+ const s={version:1,estate:emptyEstate(),inventoryHistory:[],mergeNotices:[],autoMergeCount:0,idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,history:[],last:null,starter:true};
  const selected=new Set();let spent=0;
  for(let i=0;i<SLOTS.length;i++){
   const slot=SLOTS[i],pool=affordablePool(catalog,SLOTS.slice(i),selected,550-spent,5,f=>f.year<=1979),f=drawForm(s,pool,0),b=grant(s,f);
@@ -113,6 +113,8 @@ function validate(s,catalog,allowEmpty=false,allowOverCap=false){
   assert(e.wins+e.losses+e.draws===e.defenses&&(!e.level||estateUnlocked(s))&&(!e.factoryLevel||e.level>0)&&(!e.shinyBuilt||e.level>0),'Invalid estate record');
   assert((!e.defending||e.level>0&&e.defenseDue>0)&&(!e.producing||e.factoryLevel>0&&e.factoryDue>0)&&(!e.shinyProducing||e.shinyBuilt&&e.shinyDue>0),'Invalid estate timer');
  }
+ if(s.autoMergeCount!==undefined)assert(Number.isSafeInteger(s.autoMergeCount)&&s.autoMergeCount>=0,'Invalid merge count');
+ if(s.mergeNotices)assert(Array.isArray(s.mergeNotices)&&s.mergeNotices.every(n=>Number.isSafeInteger(n.seq)&&n.seq>0&&n.seq<=s.autoMergeCount&&Number.isInteger(n.fromTier)&&n.fromTier>=0&&n.fromTier<6&&typeof n.form==='string'&&index(catalog).has(n.form)&&typeof n.shiny==='boolean'&&typeof n.received==='string'&&(n.slot===null||SLOTS.includes(n.slot))),'Invalid merge notifications');
  const forms=index(catalog),owned=new Map();
  for(const b of s.collection){assert(!owned.has(b.id)&&forms.has(b.form)&&typeof b.shiny==='boolean'&&/^\d+$/.test(b.id),'Invalid owned bobblehead');assert(Number.isSafeInteger(b.xp??0)&&(b.xp??0)>=0&&(b.xp??0)<=MAX_XP,'Invalid bobblehead XP');owned.set(b.id,b)}
  assert(Number.isInteger(s.nextId)&&s.nextId>Math.max(0,...s.collection.map(x=>Number(x.id))),'Invalid inventory ID');
@@ -177,6 +179,72 @@ function mergeBobbleheads(s,catalog,tier,ids,targetId=null){
  next.inventoryHistory.unshift({kind:tier===5?'shiny-upgrade':'merge',tier,consumed:ids.slice(),received:bobble.id,form:bobble.form});
  next.inventoryHistory=next.inventoryHistory.slice(0,100);
  validate(next,catalog,false,true);return {state:next,bobble};
+}
+// Automatic merges preserve all Shinies, trained reserves, and one identity copy.
+function autoCandidates(s,catalog,tier,allowActive=false,targetId=null){
+ const forms=index(catalog),active=new Set(Object.values(s.lineup)),groups=new Map();
+ const score=b=>strength(forms.get(b.form))+trainingBonus(b);
+ const cmp=(a,b)=>score(a)-score(b)||(a.xp??0)-(b.xp??0)||Number(a.id)-Number(b.id);
+ for(const b of s.collection){const f=forms.get(b.form);if(f.rarity!==tier)continue;if(!groups.has(f.person))groups.set(f.person,[]);groups.get(f.person).push(b)}
+ const result=[];
+ for(const items of groups.values()){
+  const eligible=items.filter(b=>!b.shiny&&b.id!==targetId&&(active.has(b.id)?allowActive:(b.xp??0)===0)).sort(cmp);
+  if(eligible.length===items.length)eligible.pop();
+  result.push(...eligible);
+ }
+ return result.sort(cmp);
+}
+function planAutoMerge(s,catalog,tier){
+ const forms=index(catalog),slots=new Map(Object.entries(s.lineup).map(([slot,id])=>[id,slot])),n=MERGE_COUNTS[tier];
+ if(tier===5){
+  const pool=autoCandidates(s,catalog,5,false);if(pool.length<n)return null;
+  const total=validate(s,catalog,false,true);
+  const targets=s.collection.filter(b=>forms.get(b.form).rarity===5&&!b.shiny&&(!slots.has(b.id)||total+5<=allowance(s)))
+   .sort((a,b)=>Number(slots.has(b.id))-Number(slots.has(a.id))||strength(forms.get(b.form))+trainingBonus(b)-strength(forms.get(a.form))-trainingBonus(a)||(b.xp??0)-(a.xp??0)||Number(a.id)-Number(b.id));
+  for(const target of targets){
+   const copies=autoCandidates(s,catalog,5,false,target.id).slice(0,n);
+   if(copies.length===n)return {tier,copies,target,slot:slots.get(target.id)||null,pool:null};
+  }
+  return null;
+ }
+ const candidates=autoCandidates(s,catalog,tier,true);
+ if(candidates.length<n)return null;
+ // At most one active slot is replaced by the one upgraded reward.
+ const selected=[];let active=null;
+ for(const b of candidates){if(slots.has(b.id)){if(active)continue;active=b}selected.push(b);if(selected.length===n)break}
+ if(selected.length===n&&active){
+  const slot=slots.get(active.id),remaining=new Set();
+  for(const b of s.collection)if(slots.has(b.id)&&b.id!==active.id)remaining.add(forms.get(b.form).person);
+  const budget=allowance(s)-validate(s,catalog,false,true)+cost(forms.get(active.form),active);
+  const pool=catalog.filter(f=>f.rarity===tier+1&&f.pos.includes(slot)&&!remaining.has(f.person)&&baseCost(f)+5<=budget);
+  if(pool.length)return {tier,copies:selected,target:null,slot,pool};
+ }
+ const spare=autoCandidates(s,catalog,tier,false).slice(0,n);
+ return spare.length===n?{tier,copies:spare,target:null,slot:null,pool:null}:null;
+}
+function settleAutoMerges(s,catalog,limit=32){
+ assert(Number.isInteger(limit)&&limit>0&&limit<=256,'Invalid merge batch');
+ let next=migrate(s),count=0;
+ // Restart from the lowest tier after every exchange, allowing cascading upgrades.
+ while(count<limit){
+  let plan=null;for(let tier=0;tier<6&&!plan;tier++)plan=planAutoMerge(next,catalog,tier);
+  if(!plan)break;
+  const {tier,copies,target,slot,pool}=plan,ids=copies.map(b=>b.id),consumed=new Set(ids);
+  next.collection=next.collection.filter(b=>!consumed.has(b.id));
+  let bobble;
+  if(tier===5){bobble=next.collection.find(b=>b.id===target.id);bobble.shiny=true}
+  else {bobble=grant(next,pool?drawForm(next,pool,tier+1):exactTierDraw(next,catalog,tier+1));if(slot)next.lineup[slot]=bobble.id}
+  const notice={seq:++next.autoMergeCount,fromTier:tier,form:bobble.form,shiny:bobble.shiny,received:bobble.id,slot};
+  next.mergeNotices.push(notice);
+  next.inventoryHistory.unshift({kind:tier===5?'auto-shiny-upgrade':'auto-merge',tier,consumed:ids,received:bobble.id,form:bobble.form,slot});
+  next.inventoryHistory=next.inventoryHistory.slice(0,100);
+  validate(next,catalog,false,true);count++;
+ }
+ return {state:count?next:s,count,more:count===limit};
+}
+function acknowledgeMerge(s,catalog,seq){
+ assert(s.mergeNotices?.[0]?.seq===seq,'Merge notification already acknowledged or out of order');
+ const next=migrate(s);next.mergeNotices.shift();validate(next,catalog,false,true);return next;
 }
 function sellPrice(f,b){return SELL_BP[f.rarity]*(b.shiny?2:1)}
 function sellBobblehead(s,catalog,id){
@@ -444,6 +512,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

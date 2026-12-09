@@ -264,3 +264,55 @@ test('weekly Shiny factory persists deadline and guarantees a Shiny',()=>{
  const later=M.tick(r.state,C,due+7*M.SHINY_FACTORY_MS,10);
  assert.equal(later.shinyCompleted,7);assert.equal(later.state.estate.shinyProduced,8);
 });
+
+test('automatic fusion consumes an active copy and replaces its position legally',()=>{
+ const s=M.create(146,C);s.wins=1000;
+ const slot=M.SLOTS.find(k=>{const b=s.collection.find(x=>x.id===s.lineup[k]);return !b.shiny&&F.get(b.form).rarity===0});
+ assert.ok(slot);
+ const active=s.collection.find(b=>b.id===s.lineup[slot]),old=active.id,f=F.get(active.form);
+ for(let i=0;i<5;i++)s.collection.push({id:String(s.nextId++),form:f.id,shiny:false,xp:0});
+ const before=s.collection.length,plan=M.planAutoMerge(s,C,0);assert.equal(plan.slot,slot);assert.ok(plan.copies.some(b=>b.id===old));
+ const r=M.settleAutoMerges(s,C);assert.equal(r.count,1);assert.equal(s.collection.length,before);
+ const t=r.state,newId=t.lineup[slot],b=t.collection.find(x=>x.id===newId);
+ assert.notEqual(newId,old);assert.equal(F.get(b.form).rarity,1);assert.ok(F.get(b.form).pos.includes(slot));assert.ok(!t.collection.some(x=>x.id===old));
+ assert.ok(t.collection.some(x=>F.get(x.form).person===f.person));assert.ok(M.validate(t,C)<=M.allowance(t));
+ assert.equal(t.mergeNotices.length,1);assert.equal(t.mergeNotices[0].slot,slot);assert.equal(t.mergeNotices[0].received,newId);
+ const persisted=M.migrate(JSON.parse(JSON.stringify(t)));assert.deepEqual(persisted.mergeNotices,t.mergeNotices);
+ assert.equal(M.settleAutoMerges(persisted,C).count,0);
+ assert.throws(()=>M.acknowledgeMerge(persisted,C,999),/out of order/);
+ const done=M.acknowledgeMerge(persisted,C,persisted.mergeNotices[0].seq);assert.equal(done.mergeNotices.length,0);assert.equal(done.autoMergeCount,1);assert.equal(done.lineup[slot],newId);
+});
+test('automatic fusion preserves trained reserves, Shinies and identity copies',()=>{
+ const s=M.create(147,C),f=C.find(x=>x.rarity===0&&!s.collection.some(b=>F.get(b.form).person===x.person));
+ const add=(shiny,xp)=>{const b={id:String(s.nextId++),form:f.id,shiny,xp};s.collection.push(b);return b};
+ const trained=add(false,100),shiny=add(true,0);
+ for(let i=0;i<5;i++)add(false,0);
+ const r=M.settleAutoMerges(s,C);assert.equal(r.count,1);assert.deepEqual(r.state.lineup,s.lineup);
+ assert.ok(r.state.collection.some(b=>b.id===trained.id&&b.xp===100));assert.ok(r.state.collection.some(b=>b.id===shiny.id&&b.shiny));
+ assert.equal(F.get(r.state.mergeNotices[0].form).rarity,1);
+});
+test('automatic fusion falls back to spare copies when no position-compatible replacement exists',()=>{
+ const s=M.create(148,C),slot=M.SLOTS.find(k=>{const b=s.collection.find(x=>x.id===s.lineup[k]);return !b.shiny&&F.get(b.form).rarity===0}),active=s.collection.find(b=>b.id===s.lineup[slot]);
+ assert.ok(active);
+ // Exclude the active position from the reward tier without altering any current lineup assignment.
+ const restricted=C.map(f=>f.rarity===1?{...f,pos:f.pos.filter(p=>p!==slot)}:f);
+ const original=F.get(active.form);
+ for(let i=0;i<5;i++)s.collection.push({id:String(s.nextId++),form:original.id,shiny:false,xp:0});
+ // This is a separate catalog for the planning test; no original data are changed.
+ const plan=M.planAutoMerge(s,restricted,0);
+ assert.ok(plan);assert.equal(plan.slot,null);
+ assert.ok(plan.copies.every(b=>b.id!==active.id));
+ const r=M.settleAutoMerges(s,restricted);
+ assert.equal(r.count,1);assert.ok(M.validate(r.state,restricted)<=M.allowance(r.state));
+});
+test('automatic Mythical upgrade keeps chosen copy and level',()=>{
+ const s=M.create(149,C);s.wins=1000;
+ const slot='C',used=new Set(s.collection.map(b=>F.get(b.form).person)),f=C.find(x=>x.rarity===5&&x.pos.includes(slot)&&!used.has(x.person));
+ assert.ok(f);
+ const target={id:String(s.nextId++),form:f.id,shiny:false,xp:123};s.collection.push(target);s.lineup[slot]=target.id;
+ for(let i=0;i<30;i++)s.collection.push({id:String(s.nextId++),form:f.id,shiny:false,xp:0});
+ const r=M.settleAutoMerges(s,C);
+ assert.equal(r.count,1);assert.equal(r.state.lineup[slot],target.id);
+ const b=r.state.collection.find(x=>x.id===target.id);assert.equal(b.shiny,true);assert.equal(b.xp,123);
+ assert.equal(r.state.mergeNotices[0].fromTier,5);assert.equal(r.state.mergeNotices[0].slot,slot);
+});

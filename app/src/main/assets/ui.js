@@ -5,9 +5,9 @@ const M=globalThis.BaseMon,C=globalThis.BASEMON_CATALOG;
 if(!M||!Array.isArray(C)||!C.length){app.textContent='Historical catalog unavailable. Install a verified BaseMon build.';return}
 const F=M.index(C),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n.toLocaleString('en-US');
-let state=null,screen='Home',page=0,filter='',sort='newest',selectedSlot='C',playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeSelection=null;
+let state=null,screen='Home',page=0,filter='',sort='newest',selectedSlot='C',playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false;
 const storage={load(){return globalThis.BaseMonStorage?BaseMonStorage.load():localStorage.getItem('basemon-v1')||''},write(s){if(globalThis.BaseMonStorage)return BaseMonStorage.write(s);localStorage.setItem('basemon-v1',s);return true}};
-function save(next){M.validate(next,C,false,true);if(!storage.write(JSON.stringify(next)))throw Error('Save failed; previous game is unchanged');state=next}
+function save(next){M.validate(next,C,false,true);const r=M.settleAutoMerges(next,C);M.validate(r.state,C,false,true);if(!storage.write(JSON.stringify(r.state)))throw Error('Save failed; previous game is unchanged');state=r.state;mergeWork=r.more}
 function notify(msg){notice.textContent=msg;notice.classList.add('show');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.classList.remove('show'),4000)}
 function form(b){return F.get(b.form)}
 function owned(id){return state.collection.find(x=>x.id===id)}
@@ -30,18 +30,21 @@ function collection(){let items=state.collection.filter(b=>{const f=form(b);retu
  app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+['newest','rarity','cost','name'].map(x=>'<option '+(sort===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+'</p><div class="collection">'+items.slice(page*20,page*20+20).map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
 }
 function mergeScreen(){
- const targets=state.collection.filter(b=>form(b).rarity===5&&!b.shiny&&!Object.values(state.lineup).includes(b.id));
- app.innerHTML='<h1>Duplicate exchange</h1><p class="muted">Trade spare duplicates for one random bobblehead of the next rarity. Different seasons of the same player count as copies. Your strongest normal copy is retained unless an active or Shiny copy is already protected. Active figures and Shinies cannot be consumed.</p>'+M.MERGE_COUNTS.map((n,t)=>{
-  const available=M.duplicateCandidates(state,C,t).length;
-  return '<div class="panel"><h2>'+esc(M.RARITY[t])+' → '+(t===5?'Shiny Mythical':esc(M.RARITY[t+1]))+'</h2><p>'+available+' / '+n+' spare duplicates available</p>'+(t===5?'<label>Choose a normal, inactive Mythical<select id="merge-target">'+targets.map(b=>'<option value="'+esc(b.id)+'">'+esc(form(b).name)+' '+form(b).year+'</option>').join('')+'</select></label>':'')+button('merge-preview','Review merge','data-tier="'+t+'" '+(available<n||t===5&&!targets.length?'disabled':''),'primary')+'</div>';
+ app.innerHTML='<h1>Automatic duplicate exchange</h1><p class="muted">Eligible spare duplicates merge automatically. Each exchange creates a guaranteed next-tier bobblehead, or upgrades a Mythical to Shiny. At least one copy of each historical player is retained. Shinies and trained reserves are protected. If an active figure is consumed, the new figure takes its position only when legal under the roster allowance.</p><div class="panel"><h2>Completed exchanges: '+money(state.autoMergeCount)+'</h2><p>Each exchange is announced in a mandatory tap-to-dismiss popup.</p></div>'+M.MERGE_COUNTS.map((n,t)=>{
+  const available=M.autoCandidates(state,C,t,t!==5).length;
+  return '<div class="panel"><h2>'+esc(M.RARITY[t])+' → '+(t===5?'Shiny Mythical':esc(M.RARITY[t+1]))+'</h2><p>'+available+' / '+n+' eligible duplicates</p><div class="bar"><span style="width:'+Math.min(100,100*available/n)+'%"></span></div></div>';
  }).join('');
 }
-function previewMerge(tier){
- const target=tier===5?document.getElementById('merge-target').value:null;
- const items=M.mergePreview(state,C,tier,target),n=M.MERGE_COUNTS[tier];
- if(items.length<n)throw Error('Not enough eligible duplicates');
- mergeSelection={tier,target,ids:items.map(x=>x.id)};
- modal('<h1>Confirm duplicate exchange</h1><p class="danger">These '+n+' bobbleheads will be permanently consumed.</p>'+items.map(b=>'<p>'+esc(form(b).name)+' · '+form(b).year+' · Lv '+M.levelOf(b)+' · Cost '+M.cost(form(b),b)+'</p>').join('')+'<p>Receive: '+(tier===5?esc(form(owned(target)).name)+' '+form(owned(target)).year+' — guaranteed Shiny':esc(M.RARITY[tier+1])+' bobblehead')+'</p>'+button('merge-confirm','Confirm merge','','primary'));
+function showMergeNotice(){
+ const n=state?.mergeNotices?.[0],existing=document.getElementById('merge-alert');
+ if(!n){existing?.remove();return}
+ if(existing?.dataset.seq===String(n.seq))return;
+ existing?.remove();
+ const f=F.get(n.form),d=document.createElement('dialog');d.id='merge-alert';d.dataset.seq=String(n.seq);
+ d.setAttribute('aria-labelledby','merge-title');d.addEventListener('cancel',e=>e.preventDefault());
+ const virtual={id:n.received,form:n.form,shiny:n.shiny,xp:0};
+ d.innerHTML='<div class="merge-celebration"><p class="muted">AUTOMATIC EXCHANGE · '+state.mergeNotices.length+' awaiting acknowledgement</p><h1 id="merge-title">'+(n.fromTier===5?'Shiny upgrade!':'Tier raised!')+'</h1><div class="figure '+(n.shiny?'shiny':'')+'"><span class="rarity r'+f.rarity+'">'+esc(M.RARITY[f.rarity])+(n.shiny?' · ✦ Shiny':'')+'</span>'+toy(virtual)+'<strong>'+esc(f.name)+'</strong><small>'+f.year+' · '+esc(f.pos.join('/'))+'</small></div><p>'+M.MERGE_COUNTS[n.fromTier]+' '+esc(M.RARITY[n.fromTier])+' duplicates exchanged for '+(n.fromTier===5?'a Shiny upgrade':'a '+esc(M.RARITY[f.rarity])+' bobblehead')+'.</p>'+(n.slot?'<p><b>Active lineup:</b> '+esc(f.name)+' now occupies '+esc(n.slot)+'.</p>':'')+'<p>'+button('merge-ack','Tap to continue','data-seq="'+n.seq+'"','primary')+'</p></div>';
+ document.body.append(d);d.showModal();
 }
 function lineup(){let used=M.validate(state,C,false,true);app.innerHTML='<h1>Lineup</h1><p class="muted">11 bobbleheads, ten batting slots. SP and RP share the pitcher batting slot. No duplicate player identities.</p><p><b>'+used+' / '+M.allowance(state)+'</b> roster cost</p>'+(used>M.allowance(state)?'<p class="danger">New roster prices exceed your allowance. Select cheaper replacements before battling.</p>'+(state.legacyRebalance?button('rebalance','Rebalance legacy lineup','','primary'):''):'')+'<div class="bar"><span style="width:'+100*used/M.allowance(state)+'%"></span></div><h2>Position assignments</h2><div class="slots">'+M.SLOTS.map(slot=>{const b=owned(state.lineup[slot]),f=form(b);return '<div class="slot"><span class="position">'+slot+'</span><div>'+esc(f.name)+(b.shiny?' ✦':'')+'<small>'+f.year+' · '+esc(M.RARITY[f.rarity])+' · Lv '+M.levelOf(b)+' · Cost '+M.cost(f,b)+'</small></div>'+button('choose','Change','data-slot="'+slot+'"')+'</div>'}).join('')+'</div><h2>Batting order</h2>'+state.order.map((p,i)=>'<div class="order"><span>'+String(i+1)+'. '+(p==='P'?'Pitcher (SP/RP)':esc(form(owned(state.lineup[p])).name))+' · '+p+'</span><div>'+button('up','↑','data-index="'+i+'" '+(i===0?'disabled':''))+button('down','↓','data-index="'+i+'" '+(i===9?'disabled':''))+'</div></div>').join('')}
 function gyms(){
@@ -77,7 +80,7 @@ function battleView(){if(battleKind==='gym'&&state.idle.mode==='single'){app.inn
  playback=setInterval(step,65);
 }
 function finishBattle(){clearInterval(playback);playback=null;const r=replay||state.last,a=document.getElementById('away'),h=document.getElementById('home');if(!a||!h)return;a.textContent=r.away;h.textContent=r.home;document.getElementById('battleline').textContent='Final · '+r.innings+' innings';document.getElementById('log').innerHTML=r.logs.map(x=>'<div>'+esc(x)+'</div>').join('');document.getElementById('result').innerHTML='<h2>'+(r.draw?'Draw':r.won?'Victory!':'Defeat')+'</h2><p>'+r.reward+' BP earned'+(r.lost?' · Wager lost permanently':r.upgraded?' · Higher-rarity wager prize!':'')+'</p>'+(r.prize&&owned(r.prize)?'<div class="collection">'+figure(owned(r.prize))+'</div>':'')+(r.prizes?.length?'<h2>Title rewards</h2><div class="collection">'+r.prizes.map(p=>owned(p.id)?figure(owned(p.id)):'<p>'+esc(M.RARITY[p.tier])+' reward · no longer owned</p>').join('')+'</div>':'')+(r.league?('<p>'+(r.title?'League title won!':'Next: '+esc(M.LEAGUE[state.league.stage].name))+'</p>'+button('league-battle','Challenge again',state.leagueIdle.active?'disabled':'','primary')+' '+button('nav','Return to League','data-screen="League"')):r.wager?'':('<p>'+(r.cleared?'Gym cleared! Next run starts at challenger 1.':'Next opponent: '+esc(M.stageName(M.gymStage(state,r.gym))))+'</p>'+button('battle','Challenge again','data-gym="'+r.gym+'"','primary')))+button('nav','Return to gyms','data-screen="Gyms"')}
-function modal(html){document.querySelector('dialog')?.remove();const d=document.createElement('dialog');d.innerHTML=html+'<p>'+button('close','Close')+'</p>';document.body.append(d);d.showModal()}
+function modal(html){document.querySelector('dialog:not(#merge-alert)')?.remove();const d=document.createElement('dialog');d.innerHTML=html+'<p>'+button('close','Close')+'</p>';document.body.append(d);d.showModal()}
 function abilityRow(label,v){const band=M.abilityBand(v);return '<div class="statrow ability-'+band+'"><span>'+esc(label)+'</span><div class="bar"><span style="width:'+(v/110*100)+'%"></span></div><b>'+v+'</b></div>'}
 function detail(id){const b=owned(id);if(!b)throw Error('Bobblehead no longer owned');const f=form(b),lv=M.levelOf(b),xp=b.xp??0;const labels=['HP','Attack','Defense','Sp. Attack','Sp. Defense','Speed'];modal('<h1>'+esc(f.name)+' · '+f.year+'</h1><div class="collection">'+figure(b)+'</div><h2>Training · Level '+lv+' / '+M.MAX_LEVEL+'</h2><p>'+money(xp)+' XP · +'+M.trainingBonus(b)+' to attributes</p><p class="muted">'+(lv===M.MAX_LEVEL?'Maximum level':money(M.xpForLevel(lv+1)-xp)+' XP to next level')+'</p><p class="muted ability-legend"><span class="ability-red">1–29</span> · <span class="ability-yellow">30–49</span> · <span class="ability-green">50–69</span> · <span class="ability-blue">70–100</span> · <span class="ability-white">101–110</span></p><p>Positions: '+esc(f.pos.join(', '))+' · Cost '+M.cost(f,b)+'</p>'+M.attributes(f,b).map((v,i)=>abilityRow(labels[i],v)).join('')+abilityRow('Contact',M.trainedRating(f.contact,b))+'<p class="muted">Handedness (flavor): '+esc(f.hand)+'</p>'+(f.pos.some(x=>x==='SP'||x==='RP')?'<h2>Pitching</h2>'+M.pitchStats(f,b).map((x,i)=>abilityRow(['Stuff','Command','Movement','Stamina'][i],x)).join(''):'')+(f.feat?'<p><b>Historic Feat:</b> '+esc(f.feat)+'</p>':'')+'<p class="muted">Historical line: '+f.line[0]+' AB, '+f.line[1]+' H, '+f.line[2]+' HR, '+f.line[3]+' pitching outs, '+f.line[4]+' pitching K.</p>'+(Object.values(state.lineup).includes(id)?'<p class="muted">Active lineup · protected from sale and fusion.</p>':button('sell','Sell for '+money(M.sellPrice(f,b))+' BP',attrs(b))))}
 function choose(slot){selectedSlot=slot;const items=state.collection.filter(b=>form(b).pos.includes(slot));modal('<h1>Assign '+esc(slot)+'</h1><p class="muted">The engine checks eligibility, unique identities and team allowance.</p>'+items.map(b=>'<div class="panel row"><div>'+esc(form(b).name)+' '+form(b).year+' · Cost '+M.cost(form(b),b)+'</div>'+button('assign','Assign',attrs(b))+'</div>').join(''))}
@@ -105,21 +108,23 @@ function pump(){
  pumpBusy=true;
  try{
   const before=state.idle.mode,r=M.tick(state,C,Date.now(),24);
-  const changed=r.state!==state;if(changed)save(r.state);
+  const changed=r.state!==state||mergeWork;if(changed)save(r.state);
   catchingUp=r.more;
   if(r.gymCompleted&&screen==='Battle'&&battleKind==='gym'&&before==='single'&&state.idle.mode==='off')render();
   else if((r.completed||r.rewardCount)&&!r.more&&['Gyms','League','Merge','Packs','My Gym'].includes(screen)&&!document.querySelector('dialog'))render();
   else if(changed)header();
   if(r.rewardCount)notify('Claimed '+r.rewardCount+' title reward'+(r.rewardCount===1?'':'s'))
   updateIdleStatus();
-  if(r.more)setTimeout(pump,0);
+  showMergeNotice();if(r.more||mergeWork)setTimeout(pump,0);
  }catch(e){catchingUp=false;try{save(M.stopAllIdle(state))}catch(_){}notify(e.message||String(e));updateIdleStatus()}
  finally{pumpBusy=false}
 }
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('button[data-action]');if(!b||b.disabled)return;
  try{const a=b.dataset.action,id=b.dataset.id;
- if(state&&!['nav','detail','close','skip','filter','prev','next'].includes(a)){pump();if(catchingUp){notify('Settling elapsed battles. Try again when caught up.');return}}
+ if(a==='merge-ack'){save(M.acknowledgeMerge(state,C,Number(b.dataset.seq)));document.getElementById('merge-alert')?.remove();if(!document.querySelector('dialog')&&screen!=='Battle')render();showMergeNotice();return}
+ if(state?.mergeNotices?.length){showMergeNotice();return}
+ if(state&&!['nav','detail','close','skip','filter','prev','next'].includes(a)){pump();if(catchingUp){notify('Settling elapsed battles. Try again when caught up.');return}if(state.mergeNotices?.length){showMergeNotice();return}}
  if(a==='start'){const seed=Number(document.getElementById('seed').value);if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Invalid seed');save(M.create(seed,C));screen='Collection';render();notify('Your eleven starter bobbleheads are ready.')}
  else if(a==='nav'){screen=b.dataset.screen;if(screen==='Battle')battleKind='last';document.querySelector('dialog')?.remove();page=0;render()}
  else if(a==='export-save'){if(!globalThis.BaseMonStorage?.exportSave)throw Error('Backup export is available in the Android app');BaseMonStorage.exportSave(JSON.stringify(state))}
@@ -127,8 +132,6 @@ document.addEventListener('click',ev=>{
  else if(a==='filter'){filter=document.getElementById('search').value;sort=document.getElementById('sort').value;page=0;render()}
  else if(a==='prev'||a==='next'){page+=a==='prev'?-1:1;render()}
  else if(a==='detail')detail(id);
- else if(a==='merge-preview')previewMerge(Number(b.dataset.tier));
- else if(a==='merge-confirm'){if(!mergeSelection)throw Error('Review merge first');const q=mergeSelection,r=M.mergeBobbleheads(state,C,q.tier,q.ids,q.target);save(r.state);mergeSelection=null;render();modal('<h1>Exchange complete!</h1><div class="collection">'+figure(r.bobble)+'</div>')}
  else if(a==='sell'){const x=owned(id);if(!x)throw Error('Bobblehead no longer owned');const amount=M.sellPrice(form(x),x);if(confirm('Permanently sell '+form(x).name+' '+form(x).year+' (level '+M.levelOf(x)+') for '+money(amount)+' BP?')){const r=M.sellBobblehead(state,C,id);save(r.state);document.querySelector('dialog')?.remove();render();notify('Sold for '+money(r.amount)+' BP')}}
  else if(a==='close')document.querySelector('dialog')?.remove();
  else if(a==='rebalance'){if(confirm('Rebuild an affordable lineup, keeping every owned bobblehead? If necessary, basic Common replacements will be added once.')){save(M.restartIdle(M.rebalanceLegacy(state,C),Date.now()));render();notify('Lineup rebalanced. Collection preserved.')}}
@@ -145,8 +148,8 @@ document.addEventListener('click',ev=>{
  else if(a==='pack'){const r=M.openPack(state,C,Number(b.dataset.tier));save(r.state);render();modal('<h1>Pack opened!</h1><div class="collection">'+figure(r.bobble)+'</div>')}
  else if(a==='skip')finishBattle();
  else if(a==='wager'){const id=document.getElementById('stake').value;if(confirm('Permanently risk '+form(owned(id)).name+' '+form(owned(id)).year+'?')){save(M.wager(state,C,id));battleKind='wager';screen='Battle';render()}}
- }catch(e){notify(e.message||String(e))}
+ }catch(e){notify(e.message||String(e))}finally{showMergeNotice()}
 });
-globalThis.BaseMonImport=function(raw){try{const restored=M.migrate(JSON.parse(raw)),next=M.stopLeagueIdle(M.stopIdle(restored));next.estate.defending=false;next.estate.defenseDue=0;M.validate(next,C,false,true);save(next);screen='Home';render();notify('Save restored. Battles paused; factory clocks preserved.')}catch(e){notify('Import rejected: '+e.message)}};
-try{const raw=storage.load();if(raw){if(raw==='!READ_ERROR')throw Error('Save unreadable; not overwritten');state=M.migrate(JSON.parse(raw));M.validate(state,C,false,true)}render();pump();setInterval(pump,500)}catch(err){app.innerHTML='<h1>Save could not be loaded</h1><p>'+esc(err.message)+'</p><p>Your existing save has not been overwritten.</p>'+button('import-save','Restore a backup');state=null;header()}
+globalThis.BaseMonImport=function(raw){try{const restored=M.migrate(JSON.parse(raw)),next=M.stopLeagueIdle(M.stopIdle(restored));next.estate.defending=false;next.estate.defenseDue=0;M.validate(next,C,false,true);save(next);screen='Home';render();showMergeNotice();notify('Save restored. Battles paused; factory clocks preserved.')}catch(e){notify('Import rejected: '+e.message)}};
+try{const raw=storage.load();if(raw){if(raw==='!READ_ERROR')throw Error('Save unreadable; not overwritten');state=M.migrate(JSON.parse(raw));M.validate(state,C,false,true);save(state)}render();showMergeNotice();pump();setInterval(pump,500)}catch(err){app.innerHTML='<h1>Save could not be loaded</h1><p>'+esc(err.message)+'</p><p>Your existing save has not been overwritten.</p>'+button('import-save','Restore a backup');state=null;header()}
 })();
