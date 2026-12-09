@@ -580,3 +580,21 @@ test('personal gym defenses stop after nine innings and correctly reward draws',
  }
  assert.ok(drawn,'Expected at least one real nine-inning draw in seeded defenses');
 });
+
+
+test('League auto-challenge uses ten-second intervals and accounts for BP per hour',()=>{
+ assert.equal(M.LEAGUE_BATTLE_MS,10000);
+ let s=M.create(89,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.wins=20;
+ s=M.beginLeagueIdle(s,C,now);
+ assert.equal(s.leagueIdle.due,now+10000);
+ assert.equal(M.tick(s,C,now+9999).leagueCompleted,0);
+ const r=M.tick(s,C,now+10000,1);
+ assert.equal(r.leagueCompleted,1);
+ assert.equal(r.state.leagueIdle.elapsed,10000);
+ assert.equal(r.state.leagueIdle.earned,r.state.lastLeague.reward);
+ assert.equal(r.state.leagueIdle.due,now+20000);
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('if(state.leagueIdle.active){',ui.indexOf('function updateIdleStatus()')),ui.indexOf('const e=state.estate;',ui.indexOf('function updateIdleStatus()')));
+ assert.ok(block.includes('Math.round(i.earned*3600000/i.elapsed)'));
+ assert.ok(block.includes("money(rate)+' BP/h"));
+});

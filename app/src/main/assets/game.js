@@ -20,7 +20,7 @@ const GYMS=[
  {name:'Mythical Gym',theme:'myth',cap:900,reward:5}
 ];
 const RUN_SECONDS=[25,27,29,31,34,36,38,40];
-const LEAGUE_AUTO_WINS=20, LEAGUE_BATTLE_MS=15000;
+const LEAGUE_AUTO_WINS=20, LEAGUE_BATTLE_MS=10000;
 const TITLE_INTERVALS=[1,10,25,50,100,300];
 const WAGER_UPGRADE=[.30,.27,.24,.20,.15,0];
 const OFFLINE_MS=86400000;
