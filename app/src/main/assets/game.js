@@ -320,14 +320,14 @@ function opponent(s,catalog,gym,stage=CHALLENGERS){
  }
  cache.set(key,out);return out;
 }
-function play(s,home,away,orders=[BAT,BAT]){
+function play(s,home,away,orders=[BAT,BAT],maxInnings=18){
  const score=[0,0],logs=[],turn=[0,0],relief=[false,false],work=[0,0],hits=[0,0];let inning=1;
  const teams=[away,home],participants=new Set();
  function participate(p){if(p.owned)participants.add(p.owned)}
  for(const slot of SLOTS.slice(0,8))participate(home[slot]);
  function currentPitch(side){return teams[side][relief[side]?'RP':'SP']}
  function emit(text){logs.push(text)}
- for(;inning<=18;inning++){
+ for(;inning<=maxInnings;inning++){
   for(let side=0;side<2;side++){
    if(side===1&&inning>=9&&score[1]>score[0])break;
    const field=1-side,def=teams[field];
@@ -358,8 +358,8 @@ function play(s,home,away,orders=[BAT,BAT]){
   }
   if(inning>=9&&score[0]!==score[1])break;
  }
- // Draws after 18 innings have no artificial winner or wager transfer.
- return {away:score[0],home:score[1],innings:Math.min(inning,18),hits,logs,participants:[...participants],won:score[1]>score[0],draw:score[1]===score[0]};
+ // Tied games at the mode's inning limit are draws; no artificial winner or wager transfer.
+ return {away:score[0],home:score[1],innings:Math.min(inning,maxInnings),hits,logs,participants:[...participants],won:score[1]>score[0],draw:score[1]===score[0]};
 }
 function gymPool(catalog,gym){const theme=GYMS[gym].theme;return catalog.filter(f=>theme==='pre-1980'?f.year<=1979:theme==='speed'?f.stats[5]>=55:theme==='defense'?f.stats[2]>=55:theme==='power'?f.stats[3]>=55:theme==='pitch'?f.pos.includes('SP')||f.pos.includes('RP'):true)}
 function recordGymResult(next,catalog,gym,result,stage,teamCost){
@@ -459,7 +459,7 @@ function defenseBattle(s,catalog){
  const next=migrate(s),e=next.estate;assert(e.level&&e.defending,'Gym defense inactive');validate(next,catalog);
  // A rotating set of actual AI rosters from advanced gyms and League champions.
  const ceiling=Math.min(11,5+Math.floor(e.level*0.6)),floor=Math.max(0,ceiling-3),g=floor+Math.floor(random(next)*(ceiling-floor+1)),stage=g>=GYMS.length?CHALLENGERS:Math.floor(random(next)*STAGES);
- const theirs=opponent(next,catalog,g,stage),ours=team(next,catalog),result=play(next,ours,theirs,[BAT,next.order]);
+ const theirs=opponent(next,catalog,g,stage),ours=team(next,catalog),result=play(next,ours,theirs,[BAT,next.order],9);
  awardXP(next,result);e.defenses++;if(result.won)e.wins++;else if(result.draw)e.draws++;else e.losses++;
  const reward=(result.won?100:result.draw?50:25)*e.level;e.earned+=reward;next.bp+=reward;
  next.lastDefense={...result,estate:true,gym:g<GYMS.length?g:GYMS.length-1,challenger:g<GYMS.length?GYMS[g].name:LEAGUE[g-GYMS.length].name,reward,prize:null};

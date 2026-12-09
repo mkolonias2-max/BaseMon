@@ -13,3 +13,6 @@ The personal gym now supports levels 1–100 with a challenger interval of (121 
 
 ## v0.1.18 update
 Ordinary factory production intervals by tier are now 2 min, 5 min, 15 min, 45 min, 3 h and 12 h. Existing scheduled production keeps its saved deadline; subsequent cycles use the new interval. Upgrade costs, exact-tier production, the 24-hour offline limit, normal Shiny odds and the independent weekly Shiny Factory are unchanged.
+
+## v0.1.19 update
+Personal gym defenses end after nine innings, with tied scores recorded as draws. Win/draw/loss BP rewards remain 100/50/25 times gym level. Competitive gym, League and wager games retain the 18-inning limit. Existing defense records and saved deadlines remain unchanged.

@@ -558,3 +558,25 @@ test('ordinary factory uses revised tier intervals and preserves an existing dea
  assert.equal(r.factoryCompleted,1);
  assert.equal(r.state.estate.factoryDue,saved.estate.factoryDue+durations[5]);
 });
+
+
+test('personal gym defenses stop after nine innings and correctly reward draws',()=>{
+ const now=1000000;let s=M.create(93,C);
+ s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s=M.estateCommand(s,C,'open',now);
+ let drawn=false;
+ for(let seed=1;seed<=200;seed++){
+  const initial={...s,rng:Math.imul(seed,0x9e3779b9)>>>0};
+  const next=M.defenseBattle(initial,C),r=next.lastDefense,e=next.estate;
+  assert.equal(r.innings,9);
+  assert.equal(e.defenses,s.estate.defenses+1);
+  assert.equal(e.draws,s.estate.draws+(r.draw?1:0));
+  assert.equal(e.wins,s.estate.wins+(r.won?1:0));
+  assert.equal(e.losses,s.estate.losses+(!r.won&&!r.draw?1:0));
+  assert.equal(r.draw,r.home===r.away);
+  const reward=(r.won?100:r.draw?50:25)*e.level;
+  assert.equal(r.reward,reward);assert.equal(next.bp-s.bp,reward);
+  if(r.draw){drawn=true;break;}
+ }
+ assert.ok(drawn,'Expected at least one real nine-inning draw in seeded defenses');
+});

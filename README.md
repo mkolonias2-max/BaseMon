@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.18-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.19-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -80,3 +80,6 @@ Corrected the case-sensitive Lahman IPouts import, restored real pitching worklo
 
 ## v0.1.18
 Ordinary factory intervals are now Common 2 min, Uncommon 5 min, Rare 15 min, Hall Rare 45 min, Legendary 3 h and Mythical 12 h. Existing saved deadlines are preserved; subsequent cycles use the revised timing. Factory prices and weekly Shiny production are unchanged.
+
+## v0.1.19
+Personal gym defenses are limited to nine innings and tied scores count as draws. Competitive matches retain their 18-inning limit. Rewards, saved records, and automation intervals are unchanged.
