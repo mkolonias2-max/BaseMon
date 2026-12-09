@@ -10,3 +10,6 @@ Separate Shiny Factory costs 1,000,000 BP, yields one guaranteed Shiny every 7 d
 
 ## v0.1.15 update
 The personal gym now supports levels 1–100 with a challenger interval of (121 − level) seconds (120s at level 1, 21s at level 100). Existing levels and BP remain intact, and an already scheduled challenger keeps its saved deadline; subsequent cycles use the new interval. Original upgrade prices through level 10 are unchanged. Level 11 costs 5.5 million BP and subsequent upgrades increase by 500,000 BP per level, reaching 50 million at level 100. Defense rewards and factory mechanics are unchanged.
+
+## v0.1.18 update
+Ordinary factory production intervals by tier are now 2 min, 5 min, 15 min, 45 min, 3 h and 12 h. Existing scheduled production keeps its saved deadline; subsequent cycles use the new interval. Upgrade costs, exact-tier production, the 24-hour offline limit, normal Shiny odds and the independent weekly Shiny Factory are unchanged.

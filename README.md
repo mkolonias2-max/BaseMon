@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.17-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.18-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -77,3 +77,6 @@ Promoted Rogers Hornsby, Eddie Collins and Nap Lajoie (2B), and Cal Ripken Jr. a
 
 ## v0.1.17
 Corrected the case-sensitive Lahman IPouts import, restored real pitching workloads, HP, rate estimates and roster-cost calculations, and added required-column validation for all imported tables. Missing batters faced are estimated per stint from recorded outs, hits, walks and hit batters; missing event rates use neutral priors rather than invented zero counts. Stamina retains the existing 22–92 observed-workload scale; missing workload is neutral. Defense is now relative to season, league and position (season-position fallback for sparse leagues), with small-sample shrinkage and a range-factor proxy for positions with adequate recorded innings. The 1–100 scale can reward outstanding defense; missing usable fielding data defaults to 50. Range factor is not equivalent to modern tracking metrics and historical data can be incomplete. All 28 Mythical identities, form IDs and save structure remain unchanged. Recalculated roster prices may put existing lineups above the cap; the existing lineup-management workflow applies. Batting formulas and pack odds are unchanged.
+
+## v0.1.18
+Ordinary factory intervals are now Common 2 min, Uncommon 5 min, Rare 15 min, Hall Rare 45 min, Legendary 3 h and Mythical 12 h. Existing saved deadlines are preserved; subsequent cycles use the revised timing. Factory prices and weekly Shiny production are unchanged.

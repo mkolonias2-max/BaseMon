@@ -528,3 +528,33 @@ test('personal gym extends to level 100 with longer challenger intervals and pre
  assert.equal(r.state.estate.defenseDue,due+21000);
  assert.ok([2500,5000,10000].includes(r.state.lastDefense.reward));
 });
+
+
+test('ordinary factory uses revised tier intervals and preserves an existing deadline',()=>{
+ const durations=[120000,300000,900000,2700000,10800000,43200000];
+ assert.deepEqual(M.FACTORY_MS,durations);
+ assert.equal(M.SHINY_FACTORY_MS,7*86400000);
+ let s=M.create(95,C),now=1000000;
+ s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
+ s.bp=M.FACTORY_UPGRADE_COST.reduce((a,b)=>a+b,0);
+ for(let i=0;i<6;i++)s=M.estateCommand(s,C,'upgrade-factory',now);
+ assert.equal(s.estate.factoryDue,now+durations[0]);
+ for(let tier=0;tier<6;tier++){
+  s=M.estateCommand(s,C,'set-tier',now,tier);
+  const due=now+durations[tier];
+  assert.equal(M.factoryDuration(s.estate),durations[tier]);
+  assert.equal(s.estate.factoryDue,due);
+  assert.equal(M.tick(s,C,due-1).factoryCompleted,0);
+  const r=M.tick(s,C,due,1);
+  assert.equal(r.factoryCompleted,1);
+  assert.equal(r.state.estate.factoryDue,due+durations[tier]);
+  assert.equal(F.get(r.state.collection.find(b=>b.id===r.state.estate.lastProduced).form).rarity,tier);
+ }
+ s.estate.factoryDue=now+86400000;
+ const saved=M.migrate(JSON.parse(JSON.stringify(s)));
+ assert.equal(saved.estate.factoryDue,now+86400000);
+ const r=M.tick(saved,C,saved.estate.factoryDue,1);
+ assert.equal(r.factoryCompleted,1);
+ assert.equal(r.state.estate.factoryDue,saved.estate.factoryDue+durations[5]);
+});

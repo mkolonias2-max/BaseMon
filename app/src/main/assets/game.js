@@ -30,7 +30,7 @@ const SHINY_FACTORY_WEIGHTS=[850000,120000,25000,4500,450,50];
 const MAX_GYM_LEVEL=100;
 const GYM_UPGRADE_COST=[0,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000,...Array.from({length:MAX_GYM_LEVEL-10},(_,i)=>5500000+i*500000)];
 const FACTORY_UPGRADE_COST=[25000,100000,350000,1000000,3000000,10000000];
-const FACTORY_MS=[120000,600000,1800000,7200000,21600000,86400000];
+const FACTORY_MS=[120000,300000,900000,2700000,10800000,43200000];
 function xpForLevel(level){const n=level-1;return 20*n+n*(n-1)/2}
 const MAX_XP=xpForLevel(MAX_LEVEL);
 function levelOf(b){let lo=1,hi=MAX_LEVEL;const xp=b.xp??0;while(lo<hi){const m=Math.ceil((lo+hi)/2);if(xpForLevel(m)<=xp)lo=m;else hi=m-1}return lo}
