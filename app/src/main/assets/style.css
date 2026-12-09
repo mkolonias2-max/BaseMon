@@ -17,3 +17,6 @@
 
 /* Fusion-exclusive Brilliant Mythical treatment. */
 .r6{background:linear-gradient(110deg,#e4c371,#fff4d2,#c7eaf0);color:#152c32;font-weight:900;border:1px solid #fff4d2}.figure.brilliant{border:2px solid #fff1b1;box-shadow:inset 0 0 22px #fff3bd55,0 0 12px #fff1b133}.brilliant .hat{background:linear-gradient(110deg,#e4c371,#ffffff,#c7eaf0)}.brilliant-label{color:#fff1b1;font-weight:750}
+
+/* Keep horizontally scrolling tabs at their natural width. */
+nav{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}nav>button{flex:0 0 auto}

@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.13-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.14-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -65,3 +65,6 @@ Independent Display only duplicates filters in Collection and Wagers. Counts all
 
 ## v0.1.13
 Manual Shiny fusion recipes (1/2/3/4/5/6 Shinies plus 4/8/12/16/20/24 ordinary duplicates). Six Shiny Mythicals plus 24 normal Mythical duplicates create a fusion-exclusive Brilliant Mythical, with 120–130 base abilities and a maximum trained rating of 140. Reserve ordinary ingredients per tier on Merge. Brilliant cost is base +40; sale value 200,000 BP; excluded from wagers and further fusion. Normal automation and existing saves remain compatible. Shiny ingredients may be any same-tier owned non-Brilliant Shiny; normal ingredients must be spare untrained duplicates after retaining one identity copy. Preview and confirm exact consumed figures; at most one active Shiny may be replaced if the result fits its position and cap. Outputs are random season forms starting at level 1. Balance is provisional.
+
+## v0.1.14
+Selecting a navigation tab near either horizontal edge smoothly reveals up to two adjacent tabs while keeping the selected tab visible. Automated updates retain the existing tab nodes and scroll position. No save or gameplay changes.

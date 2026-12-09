@@ -468,3 +468,20 @@ test('Shiny fusion recipes require exact ingredients and Brilliant is fusion-exc
  assert.ok(M.validate(M.migrate(JSON.parse(JSON.stringify(s))),C,false,true));
  s.bp=100000;const pack=M.openPack(s,C,5);assert.ok(!pack.bobble.brilliant);
 });
+
+test('tab navigation nudges toward clipped neighbors and keeps active tab visible',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const helper=ui.slice(ui.indexOf('function navScrollTarget('),ui.indexOf('function nudgeNav('));
+ const target=new Function(helper+';return navScrollTarget;')();
+ const tabs=Array.from({length:10},(_,i)=>({left:10+i*75,right:80+i*75}));
+ // League is index 5. Selecting it at the right edge reveals My Gym and Packs.
+ const right=target(tabs,5,0,410,350);
+ assert.ok(right>0);assert.ok(tabs[5].left>=right);assert.ok(tabs[7].right<=right+410);
+ const left=target(tabs,4,300,410,350);
+ assert.ok(left<300);assert.ok(tabs[2].left>=left);assert.ok(tabs[4].right<=left+410);
+ const narrow=target(tabs,5,250,130,630);
+ assert.ok(tabs[5].left>=narrow&&tabs[5].right<=narrow+130);
+ assert.equal(target(tabs,3,0,760,0),0);
+ assert.ok(ui.includes('render();nudgeNav(screen)'));
+ assert.ok(ui.includes('nav.children.length!==NAV_TABS.length'));
+});

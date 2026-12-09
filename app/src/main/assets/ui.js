@@ -16,7 +16,38 @@ function attrs(b){return 'data-id="'+esc(b.id)+'"'}
 function toy(b){const f=form(b);return '<div class="toy" aria-hidden="true"><div class="base"></div><div class="body">'+esc(f.year%100)+'</div><div class="spring"></div><div class="head"><div class="hat"></div><div class="eyes"></div></div></div>'}
 function variantName(b){return b.brilliant?'Brilliant Mythical':M.RARITY[form(b).rarity]+(b.shiny?' · ✦ Shiny':'')}
 function figure(b){const f=form(b);return '<article class="figure '+(b.brilliant?'shiny brilliant':b.shiny?'shiny':'')+'"><span class="rarity r'+(b.brilliant?'6':f.rarity)+'">'+esc(variantName(b))+'</span>'+toy(b)+'<strong>'+esc(f.name)+'</strong><small>'+f.year+' · '+esc(f.pos.join('/'))+'</small><div class="tagline">Cost '+M.cost(f,b)+' · Lv '+M.levelOf(b)+(f.feat?' · '+esc(f.feat):'')+'</div>'+button('detail','View bobblehead',attrs(b))+'</article>'}
-function header(){wallet.innerHTML=state?'<strong>'+money(state.bp)+' BP</strong>Cap '+M.allowance(state)+' / '+M.maxAllowance(state):'';nav.innerHTML=state?['Home','Collection','Merge','Lineup','Gyms','League','My Gym','Packs','Wagers','History'].map(x=>button('nav',x,'data-screen="'+x+'"',screen===x?'active':'')).join(''):''}
+const NAV_TABS=['Home','Collection','Merge','Lineup','Gyms','League','My Gym','Packs','Wagers','History'];
+function header(){
+ wallet.innerHTML=state?'<strong>'+money(state.bp)+' BP</strong>Cap '+M.allowance(state)+' / '+M.maxAllowance(state):'';
+ if(!state){nav.replaceChildren();return}
+ // Keep the existing scroll container and tab elements intact during automatic updates.
+ if(nav.children.length!==NAV_TABS.length)nav.innerHTML=NAV_TABS.map(x=>button('nav',x,'data-screen="'+x+'"',screen===x?'active':'')).join('');
+ for(const tab of nav.children){const selected=tab.dataset.screen===screen;tab.classList.toggle('active',selected);if(selected)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current')}
+}
+function navScrollTarget(tabs,i,scroll,width,maxScroll){
+ if(i<0||i>=tabs.length||width<=0)return scroll;
+ const selected=tabs[i],left=tabs[Math.max(0,i-2)],right=tabs[Math.min(tabs.length-1,i+2)],pad=10;
+ const center=(selected.left+selected.right)/2,mid=scroll+width/2;
+ let target=scroll;
+ if(center>=mid&&right.right+pad>scroll+width){
+  // Reveal the next two tabs, but keep the selected tab visible on narrow screens.
+  target=Math.min(right.right+pad-width,selected.left-pad);
+ }else if(center<mid&&left.left-pad<scroll){
+  target=Math.max(left.left-pad,selected.right+pad-width);
+ }
+ // Also handle a partially clipped selected tab.
+ if(selected.left<target)target=selected.left-pad;
+ if(selected.right>target+width)target=selected.right+pad-width;
+ return Math.max(0,Math.min(maxScroll,target));
+}
+function nudgeNav(name){
+ const children=[...nav.children],i=children.findIndex(b=>b.dataset.screen===name);
+ if(i<0)return;
+ const box=nav.getBoundingClientRect(),scroll=nav.scrollLeft,width=nav.clientWidth;
+ const bounds=children.map(b=>{const r=b.getBoundingClientRect();return {left:r.left-box.left+scroll,right:r.right-box.left+scroll}});
+ const target=navScrollTarget(bounds,i,scroll,width,Math.max(0,nav.scrollWidth-width));
+ if(Math.abs(target-scroll)>1)nav.scrollTo({left:target,behavior:'smooth'});
+}
 function render(){
  if(playback){clearInterval(playback);playback=null}
  header();updateIdleStatus();
@@ -188,7 +219,7 @@ document.addEventListener('click',ev=>{
  if(state?.mergeNotices?.length){showMergeNotice();return}
  if(state&&!['nav','detail','close','skip','filter','prev','next'].includes(a)){pump();if(catchingUp){notify('Settling elapsed battles. Try again when caught up.');return}if(state.mergeNotices?.length){showMergeNotice();return}}
  if(a==='start'){const seed=Number(document.getElementById('seed').value);if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error('Invalid seed');save(M.create(seed,C));screen='Collection';render();notify('Your eleven starter bobbleheads are ready.')}
- else if(a==='nav'){screen=b.dataset.screen;if(screen==='Battle')battleKind='last';document.querySelector('dialog')?.remove();page=0;render()}
+ else if(a==='nav'){screen=b.dataset.screen;if(screen==='Battle')battleKind='last';document.querySelector('dialog')?.remove();page=0;render();nudgeNav(screen)}
  else if(a==='export-save'){if(!globalThis.BaseMonStorage?.exportSave)throw Error('Backup export is available in the Android app');BaseMonStorage.exportSave(JSON.stringify(state))}
  else if(a==='import-save'){if(!globalThis.BaseMonStorage?.importSave)throw Error('Backup import is available in the Android app');if(!state||confirm('Choose a save file to replace your current playthrough. Export a backup first.'))BaseMonStorage.importSave()}
  else if(a==='filter')applyCollectionFilters()
