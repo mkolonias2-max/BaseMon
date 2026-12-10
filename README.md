@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.35-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.36-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -131,3 +131,6 @@ Automatic wagers now resolve one match every 15 seconds (240/hour theoretical ma
 
 ## v0.1.35
 Natural Shiny chance is now 1 in 2,000 (0.05%), down from 1 in 128. The shared grant function applies this chance to pack pulls, ordinary factory production, wager prizes, title rewards and random ordinary merge outputs. Guaranteed Shiny Factory production, guaranteed Shiny fusion and Mythical Shiny upgrades remain unchanged. Existing owned Shinies and Brilliants are unaffected.
+
+## v0.1.36
+Expanded campaign: 20 gyms (original eight unchanged, twelve new gyms at leader caps 940–1,490 and 42–64 second full runs), 14 League opponents (caps 1,540–1,800; ten-second automated matches). Base maximum roster allowance is 1,500, rising to 1,800 at 100 total League titles; ordinary win/badge growth still determines actual allowance. Advanced AI teams use budgeted Shiny/Brilliant variants and trained ratings. New gym first clears award Legendary-or-higher (first five) or Mythical (last seven) plus 2,000–7,500 BP; repeat BP scales with difficulty. League win/draw/loss BP ranges 750–2,050 / 75–205 / 150–410, first title bonus 15,000 BP. Title milestones now 1/3/7/14/28/84, exact-tier rewards stack. Existing badges, title counts, stage, rewards, collection, BP, XP and facilities are preserved; old gym progress extends with twelve zeros. Existing League automation pauses until all twenty badges are earned, while gym owners retain facility access. Previously unclaimed old titles retain their original reward schedule. No new save version. Balancing is provisional.

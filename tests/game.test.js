@@ -102,7 +102,7 @@ test('legacy saves migrate without losing collection or badges',()=>{
 
 test('gym run timings total 25 to 40 seconds',()=>{
  assert.equal(M.RUN_SECONDS[0],25);assert.equal(M.RUN_SECONDS[7],40);
- for(let gym=0;gym<8;gym++){
+ for(let gym=0;gym<M.GYMS.length;gym++){
   assert.equal([0,1,2,3].reduce((a,stage)=>a+M.stageDuration(gym,stage),0),1000*M.RUN_SECONDS[gym]);
   assert.ok([0,1,2,3].every(stage=>Number.isSafeInteger(M.stageDuration(gym,stage))));
  }
@@ -126,12 +126,12 @@ test('idle clock gates BP and persists exactly-once progress',()=>{
 });
 test('highest gym progression and League manual-only entry',()=>{
  const s=M.create(12,C);assert.equal(M.highestGym(s),0);
- assert.throws(()=>M.leagueBattle(s,C),/eight gym badges/);
- s.badges=[0,1,2,3,4,5,6,7];
- assert.equal(M.highestGym(s),7);
- const a=M.beginIdle(s,C,'highest',0,1000000);assert.equal(M.idleGym(a),7);
+ assert.throws(()=>M.leagueBattle(s,C),/20 gym badges/);
+ s.badges=M.GYMS.map((_,i)=>i);
+ assert.equal(M.highestGym(s),19);
+ const a=M.beginIdle(s,C,'highest',0,1000000);assert.equal(M.idleGym(a),19);
  const b=M.leagueBattle(a,C);assert.deepEqual(b.idle,a.idle);assert.equal(b.last.league,true);assert.equal(b.last.leagueStage,0);assert.equal(b.league.stage,b.last.won?1:0);
- assert.equal(b.badges.length,8);assert.ok(M.validate(b,C)<=M.allowance(b));
+ assert.equal(b.badges.length,20);assert.ok(M.validate(b,C)<=M.allowance(b));
  const t=M.tick(b,C,b.idle.due,1);assert.equal(t.completed,1);assert.equal(t.state.idle.mode,'highest');assert.deepEqual(t.state.lastLeague,b.lastLeague);assert.equal(t.state.league.stage,b.league.stage);
 });
 test('old saves receive idle and League fields without losing collection',()=>{
@@ -176,18 +176,18 @@ test('sale credits BP exactly once and protects active lineup',()=>{
 test('League title rewards stack, use exact rarity, and backfill once',()=>{
  const s=M.create(88,C);s.league.titles=300;
  assert.deepEqual(M.titleRewardTiers(1),[0]);
- assert.deepEqual(M.titleRewardTiers(25),[0,2]);
- assert.deepEqual(M.titleRewardTiers(100),[0,1,2,3,4]);
- assert.deepEqual(M.titleRewardTiers(300),[0,1,2,3,4,5]);
+ assert.deepEqual(M.titleRewardTiers(7),[0,2]);
+ assert.deepEqual(M.titleRewardTiers(28),[0,2,3,4]);
+ assert.deepEqual(M.titleRewardTiers(84),[0,1,2,3,4,5]);
  const initial=s.collection.length;let n=s,total=0;
  for(let i=0;i<3;i++){const r=M.tick(n,C,1000000);n=r.state;total+=r.rewardCount;assert.equal(r.more,i<2)}
- assert.equal(n.league.rewardedTitles,300);assert.equal(total,352);assert.equal(n.collection.length,initial+352);
+ assert.equal(n.league.rewardedTitles,300);assert.equal(total,476);assert.equal(n.collection.length,initial+476);
  const counts=Array(6).fill(0);for(const b of n.collection.slice(initial))counts[F.get(b.form).rarity]++;
- assert.deepEqual(counts,[300,30,12,6,3,1]);
+ assert.deepEqual(counts,[300,100,42,21,10,3]);
  assert.equal(M.tick(JSON.parse(JSON.stringify(n)),C,1000000).rewardCount,0);
 });
 test('independent League auto unlock and simultaneous deadline processing',()=>{
- let s=M.create(89,C);s.badges=[0,1,2,3,4,5,6,7];s.league.wins=19;
+ let s=M.create(89,C);s.badges=M.GYMS.map((_,i)=>i);s.league.wins=19;
  assert.throws(()=>M.beginLeagueIdle(s,C,1000000),/20 League matches/);
  s.league.wins=20;s=M.beginIdle(s,C,'highest',0,1000000);
  const a=M.beginLeagueIdle(s,C,1000000);assert.deepEqual(a.idle,s.idle);
@@ -213,7 +213,7 @@ test('wager reward upgrade chances are tier-specific and preserve position',()=>
  }
 });
 test('manual wager leaves gym and League timers unchanged',()=>{
- let s=M.create(90,C);s.badges=[0,1,2,3,4,5,6,7];s.league.wins=20;
+ let s=M.create(90,C);s.badges=M.GYMS.map((_,i)=>i);s.league.wins=20;
  const existing=s.collection[0],stake={id:String(s.nextId++),form:existing.form,shiny:false};s.collection.push(stake);
  s=M.beginIdle(s,C,'highest',0,1000000);s=M.beginLeagueIdle(s,C,1000000);
  const a=M.wager(s,C,stake.id);assert.deepEqual(a.idle,s.idle);assert.deepEqual(a.leagueIdle,s.leagueIdle);assert.equal(a.lastWager.wager,stake.id);
@@ -242,13 +242,13 @@ test('ability color boundaries, including trained ratings above 100',()=>{
  assert.deepEqual([1,29,30,49,50,69,70,99,100,101,110].map(M.abilityBand),['red','red','yellow','yellow','green','green','blue','blue','blue','white','white']);
 });
 test('100 League championships retroactively raise max roster allowance',()=>{
- const s=M.create(92,C);s.wins=10000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=99;
- assert.equal(M.maxAllowance(s),1100);assert.equal(M.allowance(s),1100);
- s.league.titles=100;assert.equal(M.maxAllowance(M.migrate(s)),1500);assert.equal(M.allowance(s),1500);
+ const s=M.create(92,C);s.wins=10000;s.badges=M.GYMS.map((_,i)=>i);s.league.titles=99;
+ assert.equal(M.maxAllowance(s),1500);assert.equal(M.allowance(s),1500);
+ s.league.titles=100;assert.equal(M.maxAllowance(M.migrate(s)),1800);assert.equal(M.allowance(s),1800);
 });
 test('gym estate unlock, paid upgrades and independent defense/production',()=>{
  let s=M.create(93,C),now=1000000;assert.throws(()=>M.estateCommand(s,C,'open',now),/Win the League/);
- s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;s.league.wins=20;
+ s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;s.league.wins=20;
  s=M.beginIdle(s,C,'highest',0,now);s=M.beginLeagueIdle(s,C,now);
  s=M.estateCommand(s,C,'open',now);assert.equal(s.estate.level,1);assert.ok(s.estate.defending);
  assert.throws(()=>M.estateCommand(s,C,'upgrade-gym',now),/Not enough BP/);
@@ -269,7 +269,7 @@ test('gym estate unlock, paid upgrades and independent defense/production',()=>{
  const stopped=M.stopAllIdle(paused);assert.equal(stopped.estate.producing,false);assert.equal(stopped.estate.shinyProducing,false);
 });
 test('daily Shiny factory persists deadline and guarantees a Shiny',()=>{
- let s=M.create(94,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ let s=M.create(94,C),now=1000000;s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
  s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
  const due=s.estate.shinyDue,n=s.collection.length;
@@ -408,7 +408,7 @@ test('wager profiles open the owned copy independently of stake selection',()=>{
 });
 
 test('Shiny Factory completion queues one mandatory notice per item without changing merge counts',()=>{
- let s=M.create(195,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ let s=M.create(195,C),now=1000000;s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
  s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
  // Model an old save with an unacknowledged merge and no shared notice counter.
@@ -506,7 +506,7 @@ test('tab navigation nudges toward clipped neighbors and keeps active tab visibl
 });
 
 test('personal gym extends to level 100 with longer challenger intervals and preserved early prices',()=>{
- let s=M.create(207,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ let s=M.create(207,C),now=1000000;s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;
  assert.equal(M.MAX_GYM_LEVEL,100);assert.equal(M.GYM_UPGRADE_COST.length,100);
  assert.deepEqual(M.GYM_UPGRADE_COST.slice(0,10),[0,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000]);
  s=M.estateCommand(s,C,'open',now);assert.equal(s.estate.defenseDue,now+120000);
@@ -535,7 +535,7 @@ test('ordinary factory uses revised tier intervals and preserves an existing dea
  assert.deepEqual(M.FACTORY_MS,durations);
  assert.equal(M.SHINY_FACTORY_MS,86400000);
  let s=M.create(95,C),now=1000000;
- s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
  s.bp=M.FACTORY_UPGRADE_COST.reduce((a,b)=>a+b,0);
  for(let i=0;i<6;i++)s=M.estateCommand(s,C,'upgrade-factory',now);
@@ -562,7 +562,7 @@ test('ordinary factory uses revised tier intervals and preserves an existing dea
 
 test('personal gym defenses stop after nine innings and correctly reward draws',()=>{
  const now=1000000;let s=M.create(93,C);
- s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);
  let drawn=false;
  for(let seed=1;seed<=200;seed++){
@@ -584,7 +584,7 @@ test('personal gym defenses stop after nine innings and correctly reward draws',
 
 test('League auto-challenge uses ten-second intervals and accounts for BP per hour',()=>{
  assert.equal(M.LEAGUE_BATTLE_MS,10000);
- let s=M.create(89,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.wins=20;
+ let s=M.create(89,C),now=1000000;s.badges=M.GYMS.map((_,i)=>i);s.league.wins=20;
  s=M.beginLeagueIdle(s,C,now);
  assert.equal(s.leagueIdle.due,now+10000);
  assert.equal(M.tick(s,C,now+9999).leagueCompleted,0);
@@ -603,7 +603,7 @@ test('League auto-challenge uses ten-second intervals and accounts for BP per ho
 test('legacy weekly Shiny deadline preserves progress and switches to daily cycles',()=>{
  const now=1000000,day=86400000,hour=3600000;
  let s=M.create(94,C);
- s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
  s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
  assert.equal(s.estate.shinyDue,now+day);
@@ -1066,4 +1066,43 @@ test('natural Shiny chance is one in 2000, with exact seeded threshold',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
  assert.ok(ui.includes('money(M.SHINY_DENOMINATOR)'));
  assert.equal(M.SHINY_FACTORY_MS,86400000);
+});
+
+test('expanded campaign migrates old saves without taking away titles or facilities',()=>{
+ let s=M.create(93,C);s.badges=M.GYMS.map((_,i)=>i);s.league.titles=100;s.league.rewardedTitles=99;s.league.wins=400;
+ s=M.estateCommand(s,C,'open',1000000);s=M.beginLeagueIdle(s,C,1000000);
+ s.badges=s.badges.slice(0,8);s.gymProgress=s.gymProgress.slice(0,8);s.gymProgress[7]=2;s.league.stage=3;
+ const old=JSON.stringify(s),r=M.migrate(s);
+ assert.equal(JSON.stringify(s),old);assert.equal(r.gymProgress.length,20);assert.equal(r.gymProgress[7],2);assert.equal(r.gymProgress[8],0);
+ assert.equal(r.league.titles,100);assert.equal(r.league.stage,3);assert.equal(r.leagueIdle.active,false);assert.equal(r.leagueIdle.due,0);
+ assert.deepEqual(r.estate,s.estate);assert.deepEqual(r.collection,s.collection);assert.equal(r.bp,s.bp);assert.equal(M.maxAllowance(r),1800);
+ assert.ok(M.estateUnlocked(r));assert.equal(M.highestGym(r),8);M.validate(r,C,false,true);
+ assert.throws(()=>M.leagueBattle(r,C),/20 gym badges/);
+ const rewards=M.grantTitleRewards(r,C);
+ assert.deepEqual(rewards.map(x=>x.tier),[0,1,2,3,4]);assert.equal(r.league.rewardedTitles,100);
+ assert.deepEqual(M.grantTitleRewards(r,C),[]);
+});
+test('expanded gym and League rosters, rewards, and cap progression',()=>{
+ assert.equal(M.GYMS.length,20);assert.equal(M.LEAGUE.length,14);assert.equal(M.RUN_SECONDS.length,20);
+ const s=M.create(21,C),win={won:true,draw:false,home:5};
+ for(const i of [8,13,19]){
+  const spec=M.GYMS[i],roster=M.opponent(s,C,i,3);
+  assert.equal(new Set(Object.values(roster).map(p=>p.person)).size,11);
+  assert.ok(Object.values(roster).reduce((a,p)=>a+p.cost,0)<=spec.cap);
+  const old=s.bp,r=M.recordGymResult(s,C,i,win,3,500);
+  assert.ok(r.firstClear);assert.ok(r.reward>=spec.firstBP);assert.equal(s.bp-old,r.reward);
+  assert.ok(F.get(s.collection.find(b=>b.id===r.prize).form).rarity>=spec.reward);
+ }
+ for(const i of [0,7,13]){
+  const roster=M.opponent(s,C,M.GYMS.length+i,3),ps=Object.values(roster);
+  assert.equal(new Set(ps.map(p=>p.person)).size,11);
+  assert.ok(ps.reduce((a,p)=>a+p.cost,0)<=M.LEAGUE[i].cap);
+  assert.ok(ps.some(p=>p.shiny));assert.ok(ps.every(p=>p.stats.every(x=>x<=M.MAX_ABILITY)));
+ }
+ const final=M.opponent(s,C,M.GYMS.length+13,3);
+ assert.ok(Object.values(final).some(p=>p.brilliant));
+ assert.equal(M.LEAGUE.at(-1).cap,1800);
+ assert.equal(M.leagueReward(13,win),2050);
+ assert.equal(M.leagueReward(13,{draw:true}),205);assert.equal(M.leagueReward(13,{}),410);
+ assert.equal(M.LEAGUE.reduce((a,_,i)=>a+M.leagueReward(i,win),0),19600);
 });

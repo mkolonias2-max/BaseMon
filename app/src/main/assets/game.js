@@ -17,11 +17,24 @@ const GYMS=[
  {name:'Command Gym',theme:'pitch',cap:700,reward:2},
  {name:'Cooperstown Gym',theme:'history',cap:750,reward:3},
  {name:'Legends Gym',theme:'legend',cap:810,reward:4},
- {name:'Mythical Gym',theme:'myth',cap:900,reward:5}
+ {name:'Mythical Gym',theme:'myth',cap:900,reward:5},
+ {name:'Contact Gym',theme:'contact',cap:940,reward:4,firstBP:2000},
+ {name:'Basepath Gym',theme:'speed',cap:990,reward:4,firstBP:2500},
+ {name:'Bullpen Gym',theme:'pitch',cap:1040,reward:4,firstBP:3000},
+ {name:'Golden Glove Gym',theme:'defense',cap:1090,reward:4,firstBP:3500},
+ {name:'Home Run Gym',theme:'power',cap:1140,reward:4,firstBP:4000},
+ {name:'MVP Gym',theme:'myth',cap:1190,reward:5,firstBP:4500},
+ {name:'Triple Crown Gym',theme:'contact',cap:1240,reward:5,firstBP:5000},
+ {name:'All-Star Gym',theme:'legend',cap:1290,reward:5,firstBP:5500},
+ {name:'Dynasty Gym',theme:'history',cap:1340,reward:5,firstBP:6000},
+ {name:'Immortals Gym',theme:'myth',cap:1390,reward:5,firstBP:6500},
+ {name:'Pantheon Gym',theme:'myth',cap:1440,reward:5,firstBP:7000},
+ {name:'Celestial Gym',theme:'myth',cap:1490,reward:5,firstBP:7500}
 ];
-const RUN_SECONDS=[25,27,29,31,34,36,38,40];
+const RUN_SECONDS=[25,27,29,31,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64];
+const ORIGINAL_GYMS=8,BASE_MAX_ALLOWANCE=1500,MAX_ALLOWANCE=1800,ALLOWANCE_TITLES=100;
 const LEAGUE_AUTO_WINS=20, LEAGUE_BATTLE_MS=10000;
-const TITLE_INTERVALS=[1,10,25,50,100,300];
+const TITLE_INTERVALS=[1,3,7,14,28,84],LEGACY_TITLE_INTERVALS=[1,10,25,50,100,300];
 const WAGER_UPGRADE=[.30,.27,.24,.20,.15,0];
 const OFFLINE_MS=86400000;
 const MAX_LEVEL=1000;
@@ -39,15 +52,31 @@ function awardXP(s,result){const played=new Set(result.participants||[]);for(con
 function emptyEstate(){return {level:0,defending:false,defenseDue:0,defenses:0,wins:0,losses:0,draws:0,earned:0,factoryLevel:0,factoryTier:0,producing:false,factoryDue:0,produced:0,lastProduced:null,shinyBuilt:false,shinyProducing:false,shinyDue:0,shinyProduced:0,lastShiny:null}}
 function defenseDuration(e){return (121-clamp(e.level,1,MAX_GYM_LEVEL))*1000}
 function factoryDuration(e){return FACTORY_MS[e.factoryTier]}
-function estateUnlocked(s){return (s.league?.titles??0)>0&&s.badges.length===GYMS.length}
+function estateUnlocked(s){return (s.league?.titles??0)>0&&Array.from({length:ORIGINAL_GYMS},(_,i)=>i).every(i=>s.badges.includes(i))}
 
-const LEAGUE=[{name:'The Diamond Champion',theme:'defense',cap:950},{name:'The Slugging Champion',theme:'power',cap:1000},{name:'The Pitching Champion',theme:'pitch',cap:1050},{name:'The BaseMon Grand Champion',theme:'myth',cap:1100}];
+const LEAGUE=[
+ {name:'The Diamond Champion',theme:'defense',cap:1540},
+ {name:'The Slugging Champion',theme:'power',cap:1560},
+ {name:'The Pitching Champion',theme:'pitch',cap:1580},
+ {name:'The BaseMon Grand Champion',theme:'myth',cap:1600},
+ {name:'The Contact King',theme:'contact',cap:1620},
+ {name:'The Basepath Master',theme:'speed',cap:1640},
+ {name:'The Bullpen Emperor',theme:'pitch',cap:1660},
+ {name:'The Golden Glove Champion',theme:'defense',cap:1680},
+ {name:'The Triple Crown Champion',theme:'power',cap:1700},
+ {name:'The Cooperstown Immortal',theme:'history',cap:1720},
+ {name:'The Dynasty Champion',theme:'legend',cap:1740},
+ {name:'The Pantheon Champion',theme:'myth',cap:1760},
+ {name:'The Celestial Champion',theme:'myth',cap:1780},
+ {name:'The Ultimate BaseMon Champion',theme:'myth',cap:1800}
+];
+function leagueReward(stage,result){return result.won?750+100*stage:result.draw?75+10*stage:150+20*stage}
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 function assert(x,msg){if(!x)throw Error(msg)}
 function random(s){s.rng=(s.rng+0x6D2B79F5)>>>0;let t=s.rng;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}
 const pick=(s,a)=>a[Math.min(a.length-1,Math.floor(random(s)*a.length))];
 const indexes=new WeakMap();function index(catalog){if(!indexes.has(catalog))indexes.set(catalog,new Map(catalog.map(f=>[f.id,f])));return indexes.get(catalog)}
-function maxAllowance(s){return (s.league?.titles??0)>=100?1500:1100}
+function maxAllowance(s){return (s.league?.titles??0)>=ALLOWANCE_TITLES?MAX_ALLOWANCE:BASE_MAX_ALLOWANCE}
 function allowance(s){return Math.min(maxAllowance(s),550+Math.floor(s.wins/2)*10+20*s.badges.length)}
 const qualities=new WeakMap();
 function strength(f){
@@ -63,7 +92,7 @@ function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+
 function stageCap(gym,stage){return GYMS[gym].cap-[90,60,30,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
 function emptyLeagueIdle(){return {active:false,due:0,battles:0,wins:0,earned:0,elapsed:0}}
-function migrate(s){const next=clone(s);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
+function migrate(s){const next=clone(s);const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&next.badges.length<GYMS.length){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
@@ -459,7 +488,7 @@ function fatiguedPositionPlayer(p,work){
  if(!penalty)return p;
  return {...p,contact:Math.max(1,p.contact-penalty),stats:p.stats.map((v,i)=>i===0?v:Math.max(1,v-penalty))};
 }
-function themeScore(f,theme){return theme==='speed'?f.stats[5]:theme==='defense'?f.stats[2]:theme==='power'?f.stats[3]:theme==='pitch'?f.pitch[1]:theme==='history'?f.rarity*15:theme==='legend'||theme==='myth'?f.rarity*20:50}
+function themeScore(f,theme){return theme==='contact'?f.contact:theme==='speed'?f.stats[5]:theme==='defense'?f.stats[2]:theme==='power'?f.stats[3]:theme==='pitch'?f.pitch[1]:theme==='history'?f.rarity*15:theme==='legend'||theme==='myth'?f.rarity*20:50}
 const opponentCache=new WeakMap();
 function opponent(s,catalog,gym,stage=CHALLENGERS){
  if(!opponentCache.has(catalog))opponentCache.set(catalog,new Map());const cache=opponentCache.get(catalog),key=gym+':'+stage;if(cache.has(key))return cache.get(key);
@@ -468,8 +497,21 @@ function opponent(s,catalog,gym,stage=CHALLENGERS){
  for(let i=0;i<SLOTS.length;i++){
   const slot=SLOTS[i],pool=affordablePool(catalog,SLOTS.slice(i),chosen,cap-spent,0,f=>spec.theme!=='pre-1980'||f.year<=1979);
   let f=pick(draw,pool),best=-Infinity;const share=(cap-spent)/(SLOTS.length-i);
-  for(let j=0;j<(gym>=GYMS.length?220:40);j++){const x=pick(draw,pool),v=strength(x)*(gym>=GYMS.length?1.2:.55)+themeScore(x,spec.theme)*.25+random(draw)*12-Math.max(0,baseCost(x)-share)*.5;if(v>best){best=v;f=x}}
+  for(let j=0;j<(gym>=GYMS.length?220:gym>=ORIGINAL_GYMS?100:40);j++){const x=pick(draw,pool),v=strength(x)*(gym>=GYMS.length?1.2:gym>=ORIGINAL_GYMS?0.85:.55)+themeScore(x,spec.theme)*.25+random(draw)*12-Math.max(0,baseCost(x)-share)*.5;if(v>best){best=v;f=x}}
   chosen.add(f.person);spent+=baseCost(f);out[slot]={...f,cost:baseCost(f),shiny:false};
+ }
+ // Later opponents use trained and upgraded variants, paying the same roster costs as players.
+ if(gym>=ORIGINAL_GYMS){
+  const leagueStage=gym-GYMS.length,advanced=leagueStage>=0,rank=advanced?leagueStage: gym-ORIGINAL_GYMS;
+  const training=advanced?Math.min(10,5+Math.floor(rank/2)):Math.floor((rank*4+stage)/9);
+  let brilliant=advanced?Math.max(0,Math.floor((rank-3)/2)):0,shiny=advanced?Math.min(11,5+rank):Math.floor((rank*4+stage)/8);
+  const ordered=SLOTS.slice().sort((a,b)=>out[b].rarity-out[a].rarity||strength(out[b])-strength(out[a]));
+  for(const slot of ordered){
+   const f=out[slot],b={shiny:false,brilliant:false,xp:xpForLevel(training?training*100:1)};
+   if(brilliant&&f.rarity===5&&spent+BRILLIANT_COST_BONUS<=cap){b.shiny=true;b.brilliant=true;brilliant--;spent+=BRILLIANT_COST_BONUS}
+   else if(shiny&&spent+5<=cap){b.shiny=true;shiny--;spent+=5}
+   out[slot]={...f,shiny:b.shiny,brilliant:b.brilliant,cost:cost(f,b),stats:attributes(f,b),pitch:pitchStats(f,b),contact:trainedRating(f.contact,b)};
+  }
  }
  cache.set(key,out);return out;
 }
@@ -539,8 +581,9 @@ function recordGymResult(next,catalog,gym,result,stage,teamCost){
   if(stage===CHALLENGERS){
    cleared=true;firstClear=!next.badges.includes(gym);next.gymProgress[gym]=0;
    reward=80+gym*25+Math.min(100,result.home*5)+Math.max(0,stageCap(gym,stage)-teamCost);
-   if(firstClear){next.badges.push(gym);prize=grant(next,drawForm(next,gymPool(catalog,gym),GYMS[gym].reward))}
-  }else{next.gymProgress[gym]=stage+1;reward=40+gym*12+Math.min(60,result.home*3)}
+   if(gym>=ORIGINAL_GYMS)reward+=100*(gym-ORIGINAL_GYMS+1);
+   if(firstClear){next.badges.push(gym);reward+=GYMS[gym].firstBP??0;prize=grant(next,drawForm(next,gymPool(catalog,gym),GYMS[gym].reward))}
+  }else{next.gymProgress[gym]=stage+1;reward=40+gym*12+Math.min(60,result.home*3)+40*Math.max(0,gym-ORIGINAL_GYMS+1)}
  }else if(!result.draw){next.losses++;reward=15+Math.min(40,result.home*4)}
  else reward=25;
  next.bp+=reward;return {reward,prize:prize?.id||null,cleared,firstClear};
@@ -579,7 +622,7 @@ function beginLeagueIdle(s,catalog,now){
 }
 function stopLeagueIdle(s){const next=migrate(s);next.leagueIdle.active=false;next.leagueIdle.due=0;return next}
 function stopAllIdle(s){const next=stopLeagueIdle(stopIdle(s));next.estate.defending=false;next.estate.defenseDue=0;next.estate.producing=false;next.estate.factoryDue=0;next.estate.shinyProducing=false;next.estate.shinyDue=0;return next}
-function titleRewardTiers(title){assert(Number.isSafeInteger(title)&&title>0,'Invalid title');return TITLE_INTERVALS.map((n,t)=>title%n===0?t:-1).filter(t=>t>=0)}
+function titleRewardTiers(title,legacy=false){assert(Number.isSafeInteger(title)&&title>0,'Invalid title');return (legacy?LEGACY_TITLE_INTERVALS:TITLE_INTERVALS).map((n,t)=>title%n===0?t:-1).filter(t=>t>=0)}
 const tierGroups=new WeakMap();
 function exactTierDraw(s,catalog,tier){
  if(!tierGroups.has(catalog)){
@@ -594,7 +637,7 @@ function grantTitleRewards(next,catalog,limit=100){
  const prizes=[];
  for(let count=0;next.league.rewardedTitles<next.league.titles&&count<limit;count++){
   const title=++next.league.rewardedTitles;
-  for(const tier of titleRewardTiers(title)){
+  for(const tier of titleRewardTiers(title,title<=(next.legacyTitleThrough??0))){
    const b=grant(next,exactTierDraw(next,catalog,tier));
    prizes.push({id:b.id,tier,title});
   }
@@ -628,7 +671,7 @@ function estateCommand(s,catalog,action,now,tier=0){
 function defenseBattle(s,catalog){
  const next=migrate(s),e=next.estate;assert(e.level&&e.defending,'Gym defense inactive');validate(next,catalog);
  // A rotating set of actual AI rosters from advanced gyms and League champions.
- const ceiling=Math.min(11,5+Math.floor(e.level*0.6)),floor=Math.max(0,ceiling-3),g=floor+Math.floor(random(next)*(ceiling-floor+1)),stage=g>=GYMS.length?CHALLENGERS:Math.floor(random(next)*STAGES);
+ const ceiling=Math.min(GYMS.length+LEAGUE.length-1,5+Math.floor(e.level*0.6)),floor=Math.max(0,ceiling-3),g=floor+Math.floor(random(next)*(ceiling-floor+1)),stage=g>=GYMS.length?CHALLENGERS:Math.floor(random(next)*STAGES);
  const theirs=opponent(next,catalog,g,stage),ours=team(next,catalog),result=play(next,ours,theirs,[BAT,next.order],9,benchCandidates(next,catalog));
  awardXP(next,result);e.defenses++;if(result.won)e.wins++;else if(result.draw)e.draws++;else e.losses++;
  const reward=(result.won?100:result.draw?50:25)*e.level;e.earned+=reward;next.bp+=reward;
@@ -701,20 +744,19 @@ function tick(s,catalog,now,maxBattles=64){
  validate(next,catalog,false,true);return result(Math.min(...deadlines())<=now);
 }
 function leagueBattle(s,catalog,automatic=false){
- assert(s.badges.length===GYMS.length,'Earn all eight gym badges to enter the BaseMon League');
+ assert(s.badges.length===GYMS.length,'Earn all '+GYMS.length+' gym badges to enter the BaseMon League');
  validate(s,catalog);const next=migrate(s);
  assert(automatic?next.leagueIdle.active&&next.league.wins>=LEAGUE_AUTO_WINS:!next.leagueIdle.active,'Stop League auto-challenge before a manual match');
  assert(next.league.rewardedTitles===next.league.titles,'Claim pending title rewards first');
  const stage=next.league.stage,spec=LEAGUE[stage],theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),ours=team(next,catalog);
- const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog));awardXP(next,result);let reward=0,title=false,prizes=[];
+ const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog));awardXP(next,result);let reward=leagueReward(stage,result),title=false,prizes=[];
  if(result.won){
-  next.wins++;next.league.wins++;reward=500+stage*250;
-  if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=5000;prizes=grantTitleRewards(next,catalog)}else next.league.stage++;
- }else if(!result.draw){next.losses++;next.league.losses++;reward=100+50*stage}
- else reward=50+25*stage;
+  next.wins++;next.league.wins++;
+  if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=15000;prizes=grantTitleRewards(next,catalog)}else next.league.stage++;
+ }else if(!result.draw){next.losses++;next.league.losses++}
  next.bp+=reward;next.last={...result,gym:GYMS.length-1,league:true,leagueStage:stage,champion:spec.name,reward,title,prize:null,prizes,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastLeague=clone(next.last);
- next.history.unshift({gym:GYMS.length-1,league:true,leagueStage:stage,home:result.home,away:result.away,reward,won:result.won,draw:result.draw,title,prizes});next.history=next.history.slice(0,100);validate(next,catalog);return next;
+ next.history.unshift({gym:GYMS.length-1,league:true,leagueStage:stage,champion:spec.name,home:result.home,away:result.away,reward,won:result.won,draw:result.draw,title,prizes});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
 function wagerPrize(s,catalog,f){
  const compatible=x=>x.person!==f.person&&x.pos.some(p=>f.pos.includes(p));
@@ -806,6 +848,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SHINY_DENOMINATOR,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,autoWagerBatch,wager};
+const api={SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,autoWagerBatch,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);
