@@ -937,7 +937,7 @@ test('auto wager controls start and stop a yielding foreground loop without repl
  assert.ok(ui.includes('if(a.active)scheduleAutoWager()'));
  assert.ok(ui.includes('if(document.hidden)return'));
  assert.ok(ui.includes('if(pumpBusy||catchingUp'));
- assert.equal(M.AUTO_WAGER_MS,15000);
+ assert.equal(M.AUTO_WAGER_MS,10000);
  assert.ok(ui.includes("wagerReward?'Shiny wager prize!'"));
  assert.ok(ui.includes("if(a==='wager-auto-stop'){stopAutoWager()"));
 });
@@ -1034,34 +1034,34 @@ test('rarity sale dropdown previews all eligible copies and confirms before sell
  assert.ok(handler.includes('Current filters and pages do not limit this sale'));
 });
 
-test('auto wager timer waits fifteen seconds, never catches up and stops cleanly',()=>{
+test('auto wager timer waits ten seconds, never catches up and stops cleanly',()=>{
  const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
  const block=ui.slice(ui.indexOf('function stopAutoWager('),ui.indexOf('function updateIdleStatus()'));
  let now=1000,called=0,pending=null,visibility=null;
  const document={hidden:false,querySelector:()=>null,addEventListener:(type,fn)=>{if(type==='visibilitychange')visibility=fn}};
- const a={active:true,tier:0,battles:0,wins:0,losses:0,draws:0,shinies:0,due:now+15000};
- const fakeM={AUTO_WAGER_MS:15000,autoWagerBatch:(state,c,tier,limit)=>{called++;assert.equal(limit,1);return {state,battles:1,wins:1,losses:0,draws:0,shinies:1,exhausted:false}}};
+ const a={active:true,tier:0,battles:0,wins:0,losses:0,draws:0,shinies:0,due:now+10000};
+ const fakeM={AUTO_WAGER_MS:10000,autoWagerBatch:(state,c,tier,limit)=>{called++;assert.equal(limit,1);return {state,battles:1,wins:1,losses:0,draws:0,shinies:1,exhausted:false}}};
  const timers={set:(fn,delay)=>{pending={fn,delay};return 1},clear:()=>{pending=null}};
  const h=new Function('autoWager','M','document','Date','setTimeout','clearTimeout',`let autoWagerTimer=null,state={},C=[],pumpBusy=false,catchingUp=false,mergeWork=false,screen='Home',autoWagerRefresh=0; const save=()=>{},header=()=>{},updateIdleStatus=()=>{},showMergeNotice=()=>{},notify=()=>{},render=()=>{}; ${block}; return {scheduleAutoWager,runAutoWager,stopAutoWager};`)(a,fakeM,document,{now:()=>now},timers.set,timers.clear);
- h.scheduleAutoWager();assert.equal(pending.delay,15000);assert.equal(called,0);
- now+=14999;h.runAutoWager();assert.equal(called,0);
- now++;let fn=pending.fn;pending=null;fn();assert.equal(called,1);assert.equal(a.shinies,1);assert.equal(pending.delay,15000);
- now+=60000;fn=pending.fn;pending=null;fn();assert.equal(called,2);assert.equal(pending.delay,15000);
+ h.scheduleAutoWager();assert.equal(pending.delay,10000);assert.equal(called,0);
+ now+=9999;h.runAutoWager();assert.equal(called,0);
+ now++;let fn=pending.fn;pending=null;fn();assert.equal(called,1);assert.equal(a.shinies,1);assert.equal(pending.delay,10000);
+ now+=60000;fn=pending.fn;pending=null;fn();assert.equal(called,2);assert.equal(pending.delay,10000);
  document.hidden=true;visibility();assert.equal(pending,null);
  now+=60000;h.runAutoWager();assert.equal(called,2);
- document.hidden=false;visibility();assert.equal(pending.delay,15000);
+ document.hidden=false;visibility();assert.equal(pending.delay,10000);
  h.stopAutoWager();assert.equal(pending,null);assert.equal(a.active,false);
 });
 
-test('natural Shiny chance is one in 2000, with exact seeded threshold',()=>{
- assert.equal(M.SHINY_DENOMINATOR,2000);
+test('natural Shiny chance is one in 1000, with exact seeded threshold',()=>{
+ assert.equal(M.SHINY_DENOMINATOR,1000);
  const fs=require('node:fs'),path=require('node:path');
  const game=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/game.js'),'utf8');
  const block=game.slice(game.indexOf('const SHINY_DENOMINATOR='),game.indexOf('function validate('));
  const grantAt=value=>new Function('random',block+';return grant;')(()=>value)({nextId:1,collection:[]},{id:'test'});
  assert.equal(grantAt(0).shiny,true);
- assert.equal(grantAt(0.0004999999).shiny,true);
- assert.equal(grantAt(0.0005).shiny,false);
+ assert.equal(grantAt(0.0009999999).shiny,true);
+ assert.equal(grantAt(0.001).shiny,false);
  assert.equal(grantAt(0.007).shiny,false);
  const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
  assert.ok(ui.includes('money(M.SHINY_DENOMINATOR)'));

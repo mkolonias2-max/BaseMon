@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.37-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.38-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -138,3 +138,6 @@ Expanded campaign: 20 gyms (original eight unchanged, twelve new gyms at leader 
 
 ## v0.1.37
 League entry restored after the original eight badges, including automation after 20 League wins. Additional gyms are optional for League access. Previously paused automation can be restarted manually.
+
+## v0.1.38
+Natural Shiny chance is now 1 in 1,000 (0.1%). Automatic wagers resolve one match every 10 seconds, with silent rewards, no offline catch-up and no change to manual wagers. Guaranteed Shiny sources remain unchanged.

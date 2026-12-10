@@ -127,7 +127,7 @@ function drawForm(s,pool,min){
  const groups=new Map();for(const f of eligible)if(f.rarity===t){if(!groups.has(f.person))groups.set(f.person,[]);groups.get(f.person).push(f)}
  return weightedPick(s,pick(s,[...groups.values()]),f=>qualityWeight(f,min));
 }
-const SHINY_DENOMINATOR=2000;
+const SHINY_DENOMINATOR=1000;
 function grant(s,f){const b={id:String(s.nextId++),form:f.id,shiny:random(s)<1/SHINY_DENOMINATOR,xp:0};s.collection.push(b);return b}
 function validate(s,catalog,allowEmpty=false,allowOverCap=false){
  assert(s&&s.version===1&&Number.isInteger(s.rng)&&s.rng>=0&&s.rng<=4294967295,'Invalid save version or seed');
@@ -809,8 +809,8 @@ function repeatWager(s,catalog,expectedId){
  assert(plan.id===expectedId,'Repeat stake changed; review it again');
  return wager({...s,rng:plan.rng},catalog,plan.id);
 }
-// The foreground scheduler runs one wager per 15-second deadline.
-const AUTO_WAGER_MS=15000;
+// The foreground scheduler runs one wager per 10-second deadline.
+const AUTO_WAGER_MS=10000;
 function autoWagerBatch(s,catalog,tier,limit=1){
  assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Invalid wager tier');
  assert(Number.isInteger(limit)&&limit>=1&&limit<=8,'Invalid wager batch');
