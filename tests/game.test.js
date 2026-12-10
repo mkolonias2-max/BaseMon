@@ -999,3 +999,36 @@ test('three appearance themes persist independently of collection data',()=>{
  assert.ok(java.includes('applyNativeTheme(savedTheme())'));
  assert.ok(ui.includes("if(a==='theme'){if(applyTheme(b.dataset.theme))render();return}"));
 });
+
+test('whole-rarity sale is exact-tier, atomic, and not limited to twenty players',()=>{
+ const s=M.create(79,C),myth=C.find(x=>x.rarity===5),rare=C.find(x=>x.rarity===2);
+ const add=(f,shiny=false,brilliant=false)=>{const b={id:String(s.nextId++),form:f.id,shiny,brilliant,xp:0};s.collection.push(b);return b};
+ const normal=Array.from({length:125},()=>add(myth)),shiny=add(myth,true),brilliant=add(myth,true,true),outside=add(rare);
+ const before=JSON.stringify(s),plan=M.raritySalePlan(s,C,5);
+ assert.equal(plan.items.length,125);assert.equal(plan.amount,125*M.SELL_BP[5]);
+ assert.ok(plan.protectedCount>=2);
+ const r=M.sellRarity(s,C,5);
+ assert.equal(JSON.stringify(s),before);
+ assert.equal(r.count,125);assert.equal(r.state.bp,s.bp+plan.amount);
+ assert.deepEqual(r.state.lineup,s.lineup);
+ assert.ok([shiny.id,brilliant.id,outside.id,...Object.values(s.lineup)].every(id=>r.state.collection.some(b=>b.id===id)));
+ const sold=new Set(normal.map(b=>b.id));
+ assert.ok(!r.state.collection.some(b=>sold.has(b.id)));
+ assert.equal(r.state.inventoryHistory.length,100);
+ assert.equal(r.state.inventoryHistory[0].id,normal.at(-1).id);
+ assert.throws(()=>M.sellRarity(r.state,C,5),/No eligible/);
+ assert.throws(()=>M.sellRarity(s,C,6),/Invalid sale rarity/);
+ const starterTier=F.get(s.collection[0].form).rarity;
+ const starterSale=M.raritySalePlan(s,C,starterTier);
+ assert.ok(!starterSale.items.some(b=>Object.values(s.lineup).includes(b.id)));
+});
+test('rarity sale dropdown previews all eligible copies and confirms before selling',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function raritySaleControls(){'),ui.indexOf('function collection(){'));
+ assert.ok(block.includes('id="sale-rarity"'));assert.ok(block.includes('M.RARITY.map'));
+ assert.ok(block.includes('M.raritySalePlan(state,C,Number(saleRarity))'));
+ assert.ok(block.includes("button('sell-rarity','Sell all of selected rarity'"));
+ const handler=ui.slice(ui.indexOf("else if(a==='sell-rarity')"),ui.indexOf("else if(a==='sell-page')"));
+ assert.ok(handler.includes('if(confirm('));assert.ok(handler.includes('M.sellRarity(state,C,tier)'));
+ assert.ok(handler.includes('Current filters and pages do not limit this sale'));
+});

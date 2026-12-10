@@ -5,7 +5,7 @@ const M=globalThis.BaseMon,C=globalThis.BASEMON_CATALOG;
 if(!M||!Array.isArray(C)||!C.length){app.textContent='Historical catalog unavailable. Install a verified BaseMon build.';return}
 const F=M.index(C),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n.toLocaleString('en-US');
-let state=null,screen='Home',page=0,filter='',sort='newest',positionFilter='all',reservesOnly=false,collectionDuplicatesOnly=false,collectionShinyOnly=false,wagerDuplicatesOnly=false,selectedSlot='C',changeSort='cost-desc',changePage=0,wagerPage=0,wagerSelected=null,playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false,fusionPreview=null;
+let state=null,screen='Home',page=0,filter='',sort='newest',positionFilter='all',reservesOnly=false,collectionDuplicatesOnly=false,collectionShinyOnly=false,saleRarity='',wagerDuplicatesOnly=false,selectedSlot='C',changeSort='cost-desc',changePage=0,wagerPage=0,wagerSelected=null,playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false,fusionPreview=null;
 const storage={load(){return globalThis.BaseMonStorage?BaseMonStorage.load():localStorage.getItem('basemon-v1')||''},write(s){if(globalThis.BaseMonStorage)return BaseMonStorage.write(s);localStorage.setItem('basemon-v1',s);return true}};
 let autoWager=null,autoWagerTimer=null,autoWagerRefresh=0;
 const THEMES=['green','dark','light'];
@@ -84,6 +84,11 @@ function duplicatePeople(collection,lookup){
  for(const b of collection){const person=lookup(b).person;counts.set(person,(counts.get(person)||0)+1)}
  return new Set([...counts].filter(([,n])=>n>1).map(([person])=>person));
 }
+function raritySaleControls(){
+ const selected=saleRarity!==''&&M.RARITY[Number(saleRarity)]!==undefined;
+ const plan=selected?M.raritySalePlan(state,C,Number(saleRarity)):null;
+ return '<h2>Sell all by rarity</h2><p class="muted">Entire collection, across all pages and filters. Active starters, Shinies and Brilliants are protected. Ordinary substitutes can be sold.</p><div class="row"><label>Rarity <select id="sale-rarity"><option value="" '+(!selected?'selected':'')+'>Select rarity</option>'+M.RARITY.map((name,tier)=>'<option value="'+tier+'" '+(saleRarity===String(tier)?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'+button('sell-rarity','Sell all of selected rarity',plan?.items.length?'':'disabled')+'</div>'+(plan?'<p class="muted">'+money(plan.items.length)+' eligible · '+money(plan.amount)+' BP · '+money(plan.protectedCount)+' protected</p>':'');
+}
 function collection(){
  const active=new Set(Object.values(state.lineup)),duplicates=duplicatePeople(state.collection,form);
  let items=state.collection.filter(b=>{const f=form(b);return (!collectionDuplicatesOnly||duplicates.has(f.person))&&(!collectionShinyOnly||b.shiny||b.brilliant)&&(!reservesOnly||!active.has(b.id))&&(positionFilter==='all'||f.pos.includes(positionFilter))&&(f.name+' '+f.year+' '+M.RARITY[f.rarity]+' '+f.pos.join(' ')+(b.shiny?' shiny':'')+(b.brilliant?' brilliant':'')).toLowerCase().includes(filter.toLowerCase())});
@@ -92,12 +97,15 @@ function collection(){
  page=Math.min(page,Math.max(0,Math.ceil(items.length/20)-1));
  const visible=items.slice(page*20,page*20+20),visibleIds=visible.map(b=>b.id),sale=M.pageSalePlan(state,C,visibleIds);
  const sellControl='<div class="row">'+button('sell-page','Sell all on this page','data-ids="'+esc(visibleIds.join(','))+'" '+(sale.items.length?'':'disabled'))+'<span class="muted">'+sale.items.length+' eligible · '+money(sale.amount)+' BP'+(sale.protectedCount?' · '+sale.protectedCount+' protected':'')+'</span></div>';
- app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+COLLECTION_SORTS.map(([x,label])=>'<option value="'+x+'" '+(sort===x?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Position <select id="collection-position"><option value="all" '+(positionFilter==='all'?'selected':'')+'>All positions</option>'+M.SLOTS.map(p=>'<option value="'+p+'" '+(positionFilter===p?'selected':'')+'>'+p+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><label class="reserve-filter"><input type="checkbox" id="reserves-only" '+(reservesOnly?'checked':'')+'> Not in active lineup</label><label class="reserve-filter"><input type="checkbox" id="collection-duplicates-only" '+(collectionDuplicatesOnly?'checked':'')+'> Display only duplicates</label><label class="reserve-filter"><input type="checkbox" id="collection-shiny-only" '+(collectionShinyOnly?'checked':'')+'> Display only Shiny / Brilliant players</label><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+(sort==='position'?' · grouped by first eligible position':'')+'</p>'+sellControl+'<div class="collection">'+visible.map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
+ app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+COLLECTION_SORTS.map(([x,label])=>'<option value="'+x+'" '+(sort===x?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Position <select id="collection-position"><option value="all" '+(positionFilter==='all'?'selected':'')+'>All positions</option>'+M.SLOTS.map(p=>'<option value="'+p+'" '+(positionFilter===p?'selected':'')+'>'+p+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><label class="reserve-filter"><input type="checkbox" id="reserves-only" '+(reservesOnly?'checked':'')+'> Not in active lineup</label><label class="reserve-filter"><input type="checkbox" id="collection-duplicates-only" '+(collectionDuplicatesOnly?'checked':'')+'> Display only duplicates</label><label class="reserve-filter"><input type="checkbox" id="collection-shiny-only" '+(collectionShinyOnly?'checked':'')+'> Display only Shiny / Brilliant players</label><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+(sort==='position'?' · grouped by first eligible position':'')+'</p>'+sellControl+'<div class="panel" id="rarity-sale">'+raritySaleControls()+'</div><div class="collection">'+visible.map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
 }
 function applyCollectionFilters(){
  filter=document.getElementById('search').value;sort=document.getElementById('sort').value;positionFilter=document.getElementById('collection-position').value;reservesOnly=document.getElementById('reserves-only').checked;collectionDuplicatesOnly=document.getElementById('collection-duplicates-only').checked;collectionShinyOnly=document.getElementById('collection-shiny-only').checked;page=0;render();
 }
 document.addEventListener('change',ev=>{
+ if(screen==='Collection'&&ev.target.id==='sale-rarity'){
+  saleRarity=ev.target.value;document.getElementById('rarity-sale').innerHTML=raritySaleControls();
+ }
  if(screen==='Collection'&&['sort','collection-position','reserves-only','collection-duplicates-only','collection-shiny-only'].includes(ev.target.id)&&!state?.mergeNotices?.length)applyCollectionFilters();
 });
 function mergeScreen(){
@@ -292,6 +300,14 @@ document.addEventListener('click',ev=>{
  else if(a==='fusion-reserve'){const t=Number(b.dataset.tier);if(state.fusionReserve[t]&&!confirm('Resume normal merging? Reserved duplicates may be consumed automatically.'))return;save(M.setFusionReserve(state,C,t,!state.fusionReserve[t]));render()}
  else if(a==='fusion-preview')reviewFusion(Number(b.dataset.tier));
  else if(a==='fusion-confirm'){if(!fusionPreview)throw Error('Review fusion first');const q=fusionPreview,r=M.shinyFusion(state,C,q.tier,q.ids);save(r.state);fusionPreview=null;document.querySelector('dialog:not(#merge-alert)')?.remove();render()}
+ else if(a==='sell-rarity'){
+  if(screen!=='Collection'||saleRarity==='')throw Error('Select a rarity first');
+  const tier=Number(saleRarity),plan=M.raritySalePlan(state,C,tier);
+  if(!plan.items.length){render();throw Error('No eligible players of this rarity')}
+  if(confirm('Permanently sell ALL '+money(plan.items.length)+' eligible '+M.RARITY[tier]+' bobbleheads across the entire collection for '+money(plan.amount)+' BP? Current filters and pages do not limit this sale. Active starters, Shinies and Brilliants are kept; ordinary substitutes may be sold.')){
+   const r=M.sellRarity(state,C,tier);save(r.state);render();notify('Sold '+money(r.count)+' '+M.RARITY[tier]+' bobbleheads for '+money(r.amount)+' BP');
+  }
+ }
  else if(a==='sell-page'){
   if(screen!=='Collection')throw Error('Open the collection first');
   const ids=(b.dataset.ids||'').split(',').filter(Boolean),plan=M.pageSalePlan(state,C,ids);
