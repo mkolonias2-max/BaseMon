@@ -126,7 +126,7 @@ test('idle clock gates BP and persists exactly-once progress',()=>{
 });
 test('highest gym progression and League manual-only entry',()=>{
  const s=M.create(12,C);assert.equal(M.highestGym(s),0);
- assert.throws(()=>M.leagueBattle(s,C),/20 gym badges/);
+ assert.throws(()=>M.leagueBattle(s,C),/8 gym badges/);
  s.badges=M.GYMS.map((_,i)=>i);
  assert.equal(M.highestGym(s),19);
  const a=M.beginIdle(s,C,'highest',0,1000000);assert.equal(M.idleGym(a),19);
@@ -1074,10 +1074,10 @@ test('expanded campaign migrates old saves without taking away titles or facilit
  s.badges=s.badges.slice(0,8);s.gymProgress=s.gymProgress.slice(0,8);s.gymProgress[7]=2;s.league.stage=3;
  const old=JSON.stringify(s),r=M.migrate(s);
  assert.equal(JSON.stringify(s),old);assert.equal(r.gymProgress.length,20);assert.equal(r.gymProgress[7],2);assert.equal(r.gymProgress[8],0);
- assert.equal(r.league.titles,100);assert.equal(r.league.stage,3);assert.equal(r.leagueIdle.active,false);assert.equal(r.leagueIdle.due,0);
+ assert.equal(r.league.titles,100);assert.equal(r.league.stage,3);assert.equal(r.leagueIdle.active,true);assert.equal(r.leagueIdle.due,s.leagueIdle.due);
  assert.deepEqual(r.estate,s.estate);assert.deepEqual(r.collection,s.collection);assert.equal(r.bp,s.bp);assert.equal(M.maxAllowance(r),1800);
  assert.ok(M.estateUnlocked(r));assert.equal(M.highestGym(r),8);M.validate(r,C,false,true);
- assert.throws(()=>M.leagueBattle(r,C),/20 gym badges/);
+ assert.ok(M.leagueUnlocked(r));assert.ok(M.beginLeagueIdle(M.stopLeagueIdle(r),C,1000000).leagueIdle.active);
  const rewards=M.grantTitleRewards(r,C);
  assert.deepEqual(rewards.map(x=>x.tier),[0,1,2,3,4]);assert.equal(r.league.rewardedTitles,100);
  assert.deepEqual(M.grantTitleRewards(r,C),[]);
@@ -1106,3 +1106,5 @@ test('expanded gym and League rosters, rewards, and cap progression',()=>{
  assert.equal(M.leagueReward(13,{draw:true}),205);assert.equal(M.leagueReward(13,{}),410);
  assert.equal(M.LEAGUE.reduce((a,_,i)=>a+M.leagueReward(i,win),0),19600);
 });
+
+test('eight original badges unlock expanded League even after campaign migration',()=>{const s=M.create(42,C);s.badges=Array.from({length:8},(_,i)=>i);s.league.wins=20;assert.ok(M.leagueUnlocked(s));assert.ok(M.leagueBattle(s,C).lastLeague);assert.ok(M.beginLeagueIdle(s,C,1000000).leagueIdle.active);s.badges.pop();assert.equal(M.leagueUnlocked(s),false);assert.throws(()=>M.leagueBattle(s,C),/8 gym badges/);});
