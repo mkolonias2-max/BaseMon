@@ -975,3 +975,27 @@ test('collection page sale uses the same filtered and sorted slice as the displa
  assert.ok(handler.includes('if(confirm('));
  assert.ok(handler.includes('M.sellPage(state,C,ids)'));
 });
+
+test('three appearance themes persist independently of collection data',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf("const THEMES="),ui.indexOf('function save(next)'));
+ const document={documentElement:{dataset:{}}};let stored='light';
+ const storage={loadTheme:()=>stored,saveTheme:v=>{stored=v}};
+ const helper=new Function('document','globalThis','BaseMonStorage','localStorage',block+';return {applyTheme,readTheme,themePanel};')(document,{BaseMonStorage:storage},storage,{});
+ assert.equal(document.documentElement.dataset.theme,'light');
+ assert.ok(helper.themePanel().includes('aria-pressed="true"'));
+ assert.equal(helper.applyTheme('dark'),true);
+ assert.equal(stored,'dark');assert.equal(document.documentElement.dataset.theme,'dark');
+ assert.equal(helper.applyTheme('green'),true);assert.equal(stored,'green');
+ assert.equal(helper.applyTheme('invalid'),false);assert.equal(stored,'green');
+ stored='invalid';assert.equal(helper.readTheme(),'green');
+ const css=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/style.css'),'utf8');
+ assert.ok(css.includes('html[data-theme="dark"]'));assert.ok(css.includes('html[data-theme="light"]'));
+ assert.ok(css.includes('color-scheme:light'));assert.ok(css.includes('color-scheme:dark'));
+ assert.ok(css.includes('html[data-theme="light"] .ability-white .bar'));
+ const java=fs.readFileSync(path.join(__dirname,'../app/src/main/java/com/basemon/game/MainActivity.java'),'utf8');
+ assert.ok(java.includes('getSharedPreferences(APPEARANCE,MODE_PRIVATE)'));
+ assert.ok(java.includes('applyNativeTheme(savedTheme())'));
+ assert.ok(ui.includes("if(a==='theme'){if(applyTheme(b.dataset.theme))render();return}"));
+});

@@ -8,6 +8,26 @@ const money=n=>n.toLocaleString('en-US');
 let state=null,screen='Home',page=0,filter='',sort='newest',positionFilter='all',reservesOnly=false,collectionDuplicatesOnly=false,collectionShinyOnly=false,wagerDuplicatesOnly=false,selectedSlot='C',changeSort='cost-desc',changePage=0,wagerPage=0,wagerSelected=null,playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false,fusionPreview=null;
 const storage={load(){return globalThis.BaseMonStorage?BaseMonStorage.load():localStorage.getItem('basemon-v1')||''},write(s){if(globalThis.BaseMonStorage)return BaseMonStorage.write(s);localStorage.setItem('basemon-v1',s);return true}};
 let autoWager=null,autoWagerTimer=null,autoWagerRefresh=0;
+const THEMES=['green','dark','light'];
+function readTheme(){
+ try{
+  const value=globalThis.BaseMonStorage?BaseMonStorage.loadTheme():localStorage.getItem('basemon-theme');
+  return THEMES.includes(value)?value:'green';
+ }catch(_){return 'green'}
+}
+let appearance=readTheme();
+function applyTheme(value,persist=true){
+ if(!THEMES.includes(value))return false;
+ appearance=value;document.documentElement.dataset.theme=value;
+ if(persist){
+  try{if(globalThis.BaseMonStorage)BaseMonStorage.saveTheme(value);else localStorage.setItem('basemon-theme',value)}catch(_){}
+ }
+ return true;
+}
+applyTheme(appearance,false);
+function themePanel(){
+ return '<div class="panel"><h2>Appearance</h2><div class="theme-options" role="group" aria-label="App theme">'+THEMES.map(value=>'<button class="theme-option '+(appearance===value?'primary':'')+'" data-action="theme" data-theme="'+value+'" aria-pressed="'+(appearance===value)+'"><span class="theme-swatch '+value+'" aria-hidden="true"></span>'+value[0].toUpperCase()+value.slice(1)+'</button>').join('')+'</div></div>';
+}
 function save(next){M.validate(next,C,false,true);const r=M.settleAutoMerges(next,C);M.validate(r.state,C,false,true);if(!storage.write(JSON.stringify(r.state)))throw Error('Save failed; previous game is unchanged');state=r.state;mergeWork=r.more}
 function notify(msg){notice.textContent=msg;notice.classList.add('show');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.classList.remove('show'),4000)}
 function form(b){return F.get(b.form)}
@@ -52,11 +72,11 @@ function nudgeNav(name){
 function render(){
  if(playback){clearInterval(playback);playback=null}
  header();updateIdleStatus();
- if(!state){app.innerHTML='<h1>Welcome, collector.</h1><p>Build your first collection of eleven historical bobbleheads. The original starter set was manufactured in the 1970s, so every player form is from 1979 or earlier.</p><div class="panel"><label>Career seed <input id="seed" type="number" value="2026" min="0" max="4294967295"></label>'+button('start','Open starter collection','','primary')+' '+button('import-save','Import existing save')+'</div><p class="muted">Offline campaign · no ads · no purchases. Historical data attribution appears on Home.</p>';return}
+ if(!state){app.innerHTML='<h1>Welcome, collector.</h1><p>Build your first collection of eleven historical bobbleheads. The original starter set was manufactured in the 1970s, so every player form is from 1979 or earlier.</p><div class="panel"><label>Career seed <input id="seed" type="number" value="2026" min="0" max="4294967295"></label>'+button('start','Open starter collection','','primary')+' '+button('import-save','Import existing save')+'</div>'+themePanel()+'<p class="muted">Offline campaign · no ads · no purchases. Historical data attribution appears on Home.</p>';return}
  const renderers={Home:home,Collection:collection,Merge:mergeScreen,Lineup:lineup,Gyms:gyms,League:league,'My Gym':estateScreen,Packs:packs,Wagers:wagers,History:history,Battle:battleView};
  (renderers[screen]||home)();
 }
-function home(){app.innerHTML='<h1>Your clubhouse</h1><p class="muted">Historical bobbleheads. Season forms. Baseball battles.</p><div class="metrics"><div class="metric"><small>Collection</small><b>'+state.collection.length+'</b></div><div class="metric"><small>Record</small><b>'+state.wins+'–'+state.losses+'</b></div><div class="metric"><small>Gym badges</small><b>'+state.badges.length+'/8</b></div></div><div class="panel"><h2>Active team</h2><p>Roster cost '+M.validate(state,C,false,true)+' / '+M.allowance(state)+'</p><div class="bar"><span style="width:'+100*M.validate(state,C,false,true)/M.allowance(state)+'%"></span></div><p>'+button('nav','Manage lineup','data-screen="Lineup"','primary')+' '+button('nav','Challenge a gym','data-screen="Gyms"')+'</p></div><div class="panel"><h2>Save backup</h2><p class="muted">Export a copy before installing a future update. Import restores your collection, BP, lineup and progression.</p>'+button('export-save','Export save')+' '+button('import-save','Import save')+'</div><div class="panel"><h2>Historical catalog</h2><p>'+money(C.length)+' season forms, 1871–2025. Rarity follows player identity, not season strength. All grades are provisional game estimates.</p><p class="muted">Source: SABR Lahman Baseball Database, 2025 release, created by Sean Lahman; CC BY-SA 3.0. Derived catalog adapted for BaseMon. Player illustrations are generic original stylized figures, not official likenesses. Unaffiliated with MLB.</p></div>'}
+function home(){app.innerHTML='<h1>Your clubhouse</h1><p class="muted">Historical bobbleheads. Season forms. Baseball battles.</p>'+themePanel()+'<div class="metrics"><div class="metric"><small>Collection</small><b>'+state.collection.length+'</b></div><div class="metric"><small>Record</small><b>'+state.wins+'–'+state.losses+'</b></div><div class="metric"><small>Gym badges</small><b>'+state.badges.length+'/8</b></div></div><div class="panel"><h2>Active team</h2><p>Roster cost '+M.validate(state,C,false,true)+' / '+M.allowance(state)+'</p><div class="bar"><span style="width:'+100*M.validate(state,C,false,true)/M.allowance(state)+'%"></span></div><p>'+button('nav','Manage lineup','data-screen="Lineup"','primary')+' '+button('nav','Challenge a gym','data-screen="Gyms"')+'</p></div><div class="panel"><h2>Save backup</h2><p class="muted">Export a copy before installing a future update. Import restores your collection, BP, lineup and progression.</p>'+button('export-save','Export save')+' '+button('import-save','Import save')+'</div><div class="panel"><h2>Historical catalog</h2><p>'+money(C.length)+' season forms, 1871–2025. Rarity follows player identity, not season strength. All grades are provisional game estimates.</p><p class="muted">Source: SABR Lahman Baseball Database, 2025 release, created by Sean Lahman; CC BY-SA 3.0. Derived catalog adapted for BaseMon. Player illustrations are generic original stylized figures, not official likenesses. Unaffiliated with MLB.</p></div>'}
 const COLLECTION_SORTS=[['newest','Newest'],['rarity','Rarity'],['cost','Cost'],['name','Name'],['position','Position']];
 function collectionPosition(f){return Math.min(...f.pos.map(p=>{const i=M.SLOTS.indexOf(p);return i<0?M.SLOTS.length:i}),M.SLOTS.length)}
 function duplicatePeople(collection,lookup){
@@ -257,6 +277,7 @@ function pump(){
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('button[data-action]');if(!b||b.disabled)return;
  try{const a=b.dataset.action,id=b.dataset.id;
+ if(a==='theme'){if(applyTheme(b.dataset.theme))render();return}
  if(a==='wager-auto-stop'){stopAutoWager();if(screen==='Wagers'&&!document.querySelector('dialog'))render();else updateIdleStatus();return}
  if(a==='merge-ack'){save(M.acknowledgeMerge(state,C,Number(b.dataset.seq)));document.getElementById('merge-alert')?.remove();if(!document.querySelector('dialog')&&screen!=='Battle')render();showMergeNotice();return}
  if(state?.mergeNotices?.length){showMergeNotice();return}
@@ -331,5 +352,5 @@ document.addEventListener('click',ev=>{
  }catch(e){notify(e.message||String(e))}finally{showMergeNotice()}
 });
 globalThis.BaseMonImport=function(raw){try{const restored=M.repairShinyDeadline(M.migrate(JSON.parse(raw)),Date.now()),next=M.stopLeagueIdle(M.stopIdle(restored));next.estate.defending=false;next.estate.defenseDue=0;M.validate(next,C,false,true);save(next);stopAutoWager();autoWager=null;screen='Home';render();showMergeNotice();notify('Save restored. Battles paused; factory clocks preserved.')}catch(e){notify('Import rejected: '+e.message)}};
-try{const raw=storage.load();if(raw){if(raw==='!READ_ERROR')throw Error('Save unreadable; not overwritten');state=M.repairShinyDeadline(M.migrate(JSON.parse(raw)),Date.now());M.validate(state,C,false,true);save(state)}render();showMergeNotice();pump();setInterval(pump,500)}catch(err){app.innerHTML='<h1>Save could not be loaded</h1><p>'+esc(err.message)+'</p><p>Your existing save has not been overwritten.</p>'+button('import-save','Restore a backup');state=null;header()}
+try{const raw=storage.load();if(raw){if(raw==='!READ_ERROR')throw Error('Save unreadable; not overwritten');state=M.repairShinyDeadline(M.migrate(JSON.parse(raw)),Date.now());M.validate(state,C,false,true);save(state)}render();showMergeNotice();pump();setInterval(pump,500)}catch(err){app.innerHTML='<h1>Save could not be loaded</h1><p>'+esc(err.message)+'</p><p>Your existing save has not been overwritten.</p>'+button('import-save','Restore a backup')+themePanel();state=null;header()}
 })();

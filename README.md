@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.31-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.32-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -119,3 +119,6 @@ Auto wagers select random eligible ordinary duplicates of one selected rarity, w
 
 ## v0.1.31
 Collection includes Sell all on this page, with the eligible count and total sale value. The action uses the exact currently rendered filtered/sorted page (up to 20 owned copies), never the entire filtered collection. Active starters, Shinies and Brilliant Mythicals are protected from bulk sale; individual sale rules remain unchanged. A confirmation is required, stale page IDs are rejected, and BP is credited atomically. Pagination refreshes after sale. Existing auto-merging rules and save format are unchanged.
+
+## v0.1.32
+Appearance settings on Home offer Green (original default), Dark (charcoal) and Light (off-white) themes. Game screens, cards, buttons, dialogs, stat bands and Android system bars follow the selected palette; rarity colors and special variants remain identifiable. The preference is stored independently of the collection save using Android SharedPreferences (browser localStorage fallback). No gameplay or save-format changes.

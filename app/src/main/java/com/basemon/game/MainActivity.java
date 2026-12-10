@@ -16,11 +16,25 @@ public class MainActivity extends Activity {
     private AtomicFile save;
     private static final int EXPORT=41, IMPORT=42;
     private String pendingExport;
+    private static final String APPEARANCE="appearance";
+    private String savedTheme(){String t=getSharedPreferences(APPEARANCE,MODE_PRIVATE).getString("theme","green");return "light".equals(t)||"dark".equals(t)?t:"green";}
+    private void applyNativeTheme(String t){
+        boolean light="light".equals(t);
+        int bg=light?0xfff4f6f7:"dark".equals(t)?0xff101216:0xff152c33;
+        if(view!=null)view.setBackgroundColor(bg);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(light&&android.os.Build.VERSION.SDK_INT<26?0xff20242a:bg);
+        int flags=getWindow().getDecorView().getSystemUiVisibility();
+        flags&=~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if(android.os.Build.VERSION.SDK_INT>=26)flags&=~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if(light){flags|=android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;if(android.os.Build.VERSION.SDK_INT>=26)flags|=android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;}
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         save=new AtomicFile(new File(getFilesDir(),"collection-v1.json"));
         view=new WebView(this);
-        view.setBackgroundColor(0xff152c33);
+        applyNativeTheme(savedTheme());
         WebSettings settings=view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);
@@ -39,6 +53,12 @@ public class MainActivity extends Activity {
         setContentView(view);view.loadUrl(HOME);
     }
     private class Storage {
+        @JavascriptInterface public String loadTheme(){return savedTheme();}
+        @JavascriptInterface public void saveTheme(String t){
+            if(!"green".equals(t)&&!"dark".equals(t)&&!"light".equals(t))return;
+            getSharedPreferences(APPEARANCE,MODE_PRIVATE).edit().putString("theme",t).apply();
+            runOnUiThread(()->applyNativeTheme(t));
+        }
         @JavascriptInterface public void exportSave(String value){
             if(value==null||value.length()>16000000)return;
             runOnUiThread(()->{
