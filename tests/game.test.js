@@ -268,7 +268,7 @@ test('gym estate unlock, paid upgrades and independent defense/production',()=>{
  assert.equal(paused.idle.mode,'highest');assert.equal(paused.estate.defending,false);
  const stopped=M.stopAllIdle(paused);assert.equal(stopped.estate.producing,false);assert.equal(stopped.estate.shinyProducing,false);
 });
-test('weekly Shiny factory persists deadline and guarantees a Shiny',()=>{
+test('daily Shiny factory persists deadline and guarantees a Shiny',()=>{
  let s=M.create(94,C),now=1000000;s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
  s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
@@ -533,7 +533,7 @@ test('personal gym extends to level 100 with longer challenger intervals and pre
 test('ordinary factory uses revised tier intervals and preserves an existing deadline',()=>{
  const durations=[120000,300000,900000,2700000,10800000,43200000];
  assert.deepEqual(M.FACTORY_MS,durations);
- assert.equal(M.SHINY_FACTORY_MS,7*86400000);
+ assert.equal(M.SHINY_FACTORY_MS,86400000);
  let s=M.create(95,C),now=1000000;
  s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
@@ -597,4 +597,22 @@ test('League auto-challenge uses ten-second intervals and accounts for BP per ho
  const block=ui.slice(ui.indexOf('if(state.leagueIdle.active){',ui.indexOf('function updateIdleStatus()')),ui.indexOf('const e=state.estate;',ui.indexOf('function updateIdleStatus()')));
  assert.ok(block.includes('Math.round(i.earned*3600000/i.elapsed)'));
  assert.ok(block.includes("money(rate)+' BP/h"));
+});
+
+
+test('daily Shiny factory preserves an existing weekly deadline and catches up without the ordinary offline cap',()=>{
+ const now=1000000;let s=M.create(94,C);
+ s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
+ s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
+ s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
+ assert.equal(s.estate.shinyDue,now+86400000);
+ s.estate.shinyDue=now+7*86400000;
+ const saved=M.migrate(JSON.parse(JSON.stringify(s))),due=saved.estate.shinyDue;
+ assert.equal(due,now+7*86400000);
+ assert.equal(M.tick(saved,C,due-1).shinyCompleted,0);
+ const r=M.tick(saved,C,due+3*86400000,10);
+ assert.equal(r.shinyCompleted,4);
+ assert.equal(r.state.estate.shinyDue,due+4*86400000);
+ assert.ok(r.state.collection.slice(saved.collection.length).every(b=>b.shiny));
+ assert.equal(M.tick(r.state,C,due+3*86400000).shinyCompleted,0);
 });

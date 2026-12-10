@@ -25,7 +25,7 @@ const TITLE_INTERVALS=[1,10,25,50,100,300];
 const WAGER_UPGRADE=[.30,.27,.24,.20,.15,0];
 const OFFLINE_MS=86400000;
 const MAX_LEVEL=1000;
-const SHINY_FACTORY_COST=1000000, SHINY_FACTORY_MS=7*86400000;
+const SHINY_FACTORY_COST=1000000, SHINY_FACTORY_MS=86400000;
 const SHINY_FACTORY_WEIGHTS=[850000,120000,25000,4500,450,50];
 const MAX_GYM_LEVEL=100;
 const GYM_UPGRADE_COST=[0,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000,...Array.from({length:MAX_GYM_LEVEL-10},(_,i)=>5500000+i*500000)];
@@ -493,7 +493,7 @@ function tick(s,catalog,now,maxBattles=64){
  if(next.leagueIdle.active&&next.leagueIdle.due<cutoff)next.leagueIdle.due=cutoff+LEAGUE_BATTLE_MS;
  if(next.estate.defending&&next.estate.defenseDue<cutoff)next.estate.defenseDue=cutoff+defenseDuration(next.estate);
  if(next.estate.producing&&next.estate.factoryDue<cutoff)next.estate.factoryDue=cutoff+factoryDuration(next.estate);
- // Weekly production preserves the full saved deadline; overdue items settle in bounded batches.
+ // Shiny production preserves the full saved deadline; overdue items settle in bounded batches.
  function deadlines(){return [next.idle.mode==='off'?Infinity:next.idle.due,next.leagueIdle.active?next.leagueIdle.due:Infinity,next.estate.defending?next.estate.defenseDue:Infinity,next.estate.producing?next.estate.factoryDue:Infinity,next.estate.shinyProducing?next.estate.shinyDue:Infinity]}
  while(completed<maxBattles){
   const ds=deadlines(),due=Math.min(...ds);if(due>now)break;

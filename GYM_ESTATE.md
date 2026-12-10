@@ -16,3 +16,6 @@ Ordinary factory production intervals by tier are now 2 min, 5 min, 15 min, 45 m
 
 ## v0.1.19 update
 Personal gym defenses end after nine innings, with tied scores recorded as draws. Win/draw/loss BP rewards remain 100/50/25 times gym level. Competitive gym, League and wager games retain the 18-inning limit. Existing defense records and saved deadlines remain unchanged.
+
+## v0.1.21 update
+The independent Shiny Factory now produces one guaranteed Shiny every 24 hours rather than every seven days. Existing scheduled deadlines are retained; subsequent cycles use the daily interval. Unlimited offline catch-up in bounded batches, rarity odds, construction price and notification behavior are unchanged.
