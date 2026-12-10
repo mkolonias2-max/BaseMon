@@ -320,9 +320,40 @@ function benchCandidates(s,catalog,excludedId=null){
   const player=ownedPlayer(f,b);ranked.push({player,ability:positionAbility(player)});
  }
  ranked.sort((a,b)=>b.ability-a.ability||Number(a.player.owned)-Number(b.player.owned));
- const seen=Object.fromEntries(POSITION_SLOTS.map(slot=>[slot,new Set()]));
- for(const {player} of ranked)for(const slot of POSITION_SLOTS)if(player.pos.includes(slot)&&!seen[slot].has(player.person)){
-  result[slot].push(player);seen[slot].add(player.person);
+ // With nine slots, only the best nine distinct identities per slot can be
+ // needed in an optimal assignment. Keep the best eligible form per identity.
+ const n=POSITION_SLOTS.length,choices=POSITION_SLOTS.map(()=>new Map()),identities=new Set();
+ for(const {player,ability} of ranked)for(let i=0;i<n;i++){
+  const row=choices[i];
+  if(row.size>=n||!player.pos.includes(POSITION_SLOTS[i])||row.has(player.person))continue;
+  row.set(player.person,{player,ability});identities.add(player.person);
+ }
+ // Rectangular Hungarian assignment: maximize covered slots first, then total
+ // effective ability. Dummy columns allow empty slots when reserves are scarce.
+ const ids=[...identities],m=ids.length+n;
+ const weight=choices.map(row=>Array.from({length:m},(_,j)=>{
+  if(j>=ids.length)return 0;
+  const entry=row.get(ids[j]);return entry?-(10000+entry.ability):10000;
+ }));
+ const u=Array(n+1).fill(0),v=Array(m+1).fill(0),p=Array(m+1).fill(0),way=Array(m+1).fill(0);
+ for(let i=1;i<=n;i++){
+  p[0]=i;let j0=0;
+  const min=Array(m+1).fill(Infinity),used=Array(m+1).fill(false);
+  do{
+   used[j0]=true;const i0=p[j0];let delta=Infinity,j1=0;
+   for(let j=1;j<=m;j++)if(!used[j]){
+    const cur=weight[i0-1][j-1]-u[i0]-v[j];
+    if(cur<min[j]){min[j]=cur;way[j]=j0}
+    if(min[j]<delta){delta=min[j];j1=j}
+   }
+   for(let j=0;j<=m;j++)if(used[j]){u[p[j]]+=delta;v[j]-=delta}else min[j]-=delta;
+   j0=j1;
+  }while(p[j0]!==0);
+  do{const j1=way[j0];p[j0]=p[j1];j0=j1}while(j0!==0);
+ }
+ for(let j=1;j<=ids.length;j++)if(p[j]){
+  const i=p[j]-1,entry=choices[i].get(ids[j-1]);
+  if(entry)result[POSITION_SLOTS[i]].push(entry.player);
  }
  return result;
 }

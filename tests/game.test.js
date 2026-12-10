@@ -663,8 +663,8 @@ test('automatic position-player bench ranks effective ability and excludes start
  const collection=catalog.map((f,i)=>({id:String(i+1),form:f.id,shiny:f.id==='shiny'||f.id==='brilliant',brilliant:f.id==='brilliant',xp:0}));
  const s={lineup:Object.fromEntries(M.SLOTS.map((slot,i)=>[slot,collection[i].id])),collection};
  const bench=M.benchCandidates(s,catalog);
- assert.deepEqual(bench.C.map(p=>p.id),['brilliant','shiny','low']);
- assert.deepEqual(bench['1B'].map(p=>p.id),['brilliant','other','shiny']);
+ assert.deepEqual(bench.C.map(p=>p.id),['brilliant']);
+ assert.deepEqual(bench['1B'].map(p=>p.id),['other']);
  assert.equal(bench.SS.length,0);
  assert.ok(!bench.SP);
  assert.equal(M.benchCandidates(s,catalog,collection.find(b=>b.form==='brilliant').id).C[0].id,'shiny');
@@ -806,4 +806,41 @@ test('repeat wager starts immediately while initial random wagers still confirm'
  const random=ui.slice(ui.indexOf("else if(a==='wager-random')"),ui.indexOf("else if(a==='wager'){"));
  assert.ok(random.includes('if(confirm('));
  assert.ok(random.includes('save(M.randomWager(state,C,tier,plan.id))'));
+});
+
+
+test('automatic bench has unique identities and maximizes coverage then ability',()=>{
+ const make=(id,person,pos,value)=>({id,person,name:person,year:1990,rarity:5,pos,stats:Array(6).fill(value),pitch:Array(4).fill(50),contact:value});
+ const catalog=M.SLOTS.map((slot,i)=>make('starter'+i,'starter'+i,[slot],50));
+ catalog.push(make('trout17','trout',['CF','DH'],95),make('trout19','trout',['DH'],99),
+  make('fox33','fox',['1B','SS'],90),make('fox34','fox',['1B'],95),
+  make('first','first',['1B'],60),make('dh','dh',['DH'],55),
+  make('catcher','catcher',['C'],65),make('activeClone','starter0',['C'],100));
+ const collection=catalog.map((f,i)=>({id:String(i+1),form:f.id,shiny:false,xp:0}));
+ const s={lineup:Object.fromEntries(M.SLOTS.map((slot,i)=>[slot,collection[i].id])),collection};
+ const bench=M.benchCandidates(s,catalog);
+ const all=Object.values(bench).flat();
+ assert.equal(all.length,5);
+ assert.equal(new Set(all.map(p=>p.person)).size,all.length);
+ assert.equal(new Set(all.map(p=>p.owned)).size,all.length);
+ assert.equal(bench.CF[0].id,'trout17');
+ assert.equal(bench.DH[0].id,'dh');
+ assert.equal(bench.SS[0].id,'fox33');
+ assert.equal(bench['1B'][0].id,'first');
+ assert.equal(bench.C[0].id,'catcher');
+ assert.ok(Object.entries(bench).every(([slot,ps])=>ps.length<=1&&ps.every(p=>p.pos.includes(slot))));
+ // With two alternative assignments, choose the stronger combined team.
+ const extra=make('cf','cf',['CF'],98);catalog.push(extra);collection.push({id:String(collection.length+1),form:extra.id,shiny:false,xp:0});
+ // index caches immutable catalogs: use a new catalog array for the extended fixture.
+ const stronger=M.benchCandidates(s,catalog.slice());
+ assert.equal(stronger.CF[0].id,'cf');assert.equal(stronger.DH[0].id,'trout19');
+ const excluded=M.benchCandidates(s,catalog.slice(),collection.find(b=>b.form==='trout19').id);
+ assert.equal(excluded.DH[0].id,'trout17');
+ assert.equal(excluded.CF[0].id,'cf');
+ assert.equal(new Set(Object.values(excluded).flat().map(p=>p.person)).size,Object.values(excluded).flat().length);
+ // Every real substitution must use its designated slot's reserve.
+ const home=M.team(s,catalog.slice()),away=Object.fromEntries(M.SLOTS.map(slot=>[slot,{...home[slot],owned:undefined,person:'away'+slot}]));
+ const played=M.play({rng:123456},home,away,[M.BAT,M.BAT],9,stronger);
+ assert.ok(played.substitutions.length>0);
+ assert.ok(played.substitutions.every(sub=>stronger[sub.slot][0].owned===sub.in));
 });
