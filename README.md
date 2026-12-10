@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.23-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.24-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -95,3 +95,6 @@ Collection includes a combined Display only Shiny / Brilliant players filter. It
 
 ## v0.1.23
 Automatic substitutes for C, 1B, 2B, 3B, SS, LF, CF, RF and DH. For each position, owned reserves are ranked by effective hitting/fielding ability (including Shiny, Brilliant and training bonuses), excluding all starting identities and any wagered copy. Multi-position players can cover multiple positions but may enter only once; the next eligible reserve is used if needed. Each position can be substituted once per game. Position-player workload accumulates from fielding innings and plate appearances; HP delays fatigue. Fatigue reduces batting/fielding/running abilities and triggers substitutions at inning/plate-appearance boundaries. Both teams experience fatigue; only the human collection supplies extra reserves. SP/RP behavior is unchanged. Substitutes receive XP only if they actually participate; lineups reset each game. Starting roster allowance remains unchanged and automatically selected reserves are not charged against it. Bench selections are derived, not stored, and can change after inventory changes. Existing saves require no migration. Fatigue thresholds and AI balance are provisional.
+
+## v0.1.24
+Repair legacy Shiny Factory deadlines on load, save import and timer processing. If an active factory has more than 24 hours remaining, shorten the old weekly deadline by six days (bounded between now and now + 24 hours), retaining progress without granting retroactive items for the unfinished cycle. A valid daily or already-due deadline remains unchanged. Existing persistent Shiny reward dialogs continue to show each produced figure individually; obsolete seven-day popup wording removed. Rarity, costs and unlimited offline catch-up are unchanged.

@@ -6,8 +6,8 @@ android {
    applicationId 'com.basemon.game'
    minSdk 24
    targetSdk 34
-   versionCode 24
-   versionName '0.1.23'
+   versionCode 25
+   versionName '0.1.24'
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

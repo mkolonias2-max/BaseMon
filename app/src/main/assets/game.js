@@ -521,8 +521,19 @@ function produceShiny(next,catalog){
  next.mergeNotices.push({seq:++next.noticeSeq,kind:'shiny-factory',form:b.form,shiny:true,received:b.id,slot:null});
  next.inventoryHistory.unshift({kind:'shiny-factory',tier,received:b.id,form:b.form});next.inventoryHistory=next.inventoryHistory.slice(0,100);return b;
 }
+// A future deadline beyond a day belongs to the old weekly cycle.
+// Preserve progress, but never invent retroactive rewards for an unfinished cycle.
+function repairShinyDeadline(s,now){
+ assert(Number.isSafeInteger(now)&&now>=0,'Invalid time');
+ const e=s.estate;
+ if(!e?.shinyBuilt||!e.shinyProducing||!Number.isSafeInteger(e.shinyDue)||e.shinyDue<=now+SHINY_FACTORY_MS)return s;
+ const next=clone(s);
+ next.estate.shinyDue=Math.max(now,Math.min(now+SHINY_FACTORY_MS,e.shinyDue-6*86400000));
+ return next;
+}
 function tick(s,catalog,now,maxBattles=64){
  assert(Number.isSafeInteger(now)&&now>=0,'Invalid time');
+ s=repairShinyDeadline(s,now);
  const pending=(s.league?.rewardedTitles??0)<(s.league?.titles??0),gymDue=s.idle?.mode!=='off'&&s.idle?.due<=now,leagueDue=s.leagueIdle?.active&&s.leagueIdle.due<=now,defenseDue=s.estate?.defending&&s.estate.defenseDue<=now,factoryDue=s.estate?.producing&&s.estate.factoryDue<=now,shinyDue=s.estate?.shinyProducing&&s.estate.shinyDue<=now;
  if(!pending&&!gymDue&&!leagueDue&&!defenseDue&&!factoryDue&&!shinyDue)return {state:s,completed:0,gymCompleted:0,leagueCompleted:0,defenseCompleted:0,factoryCompleted:0,shinyCompleted:0,rewardCount:0,more:false};
  let next=migrate(s),completed=0,gymCompleted=0,leagueCompleted=0,defenseCompleted=0,factoryCompleted=0,shinyCompleted=0;
@@ -599,6 +610,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

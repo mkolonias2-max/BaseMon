@@ -600,21 +600,38 @@ test('League auto-challenge uses ten-second intervals and accounts for BP per ho
 });
 
 
-test('daily Shiny factory preserves an existing weekly deadline and catches up without the ordinary offline cap',()=>{
- const now=1000000;let s=M.create(94,C);
+test('legacy weekly Shiny deadline preserves progress and switches to daily cycles',()=>{
+ const now=1000000,day=86400000,hour=3600000;
+ let s=M.create(94,C);
  s.badges=[0,1,2,3,4,5,6,7];s.league.titles=1;s.league.rewardedTitles=1;
  s=M.estateCommand(s,C,'open',now);s=M.estateCommand(s,C,'pause-defense',now);
  s.bp=M.SHINY_FACTORY_COST;s=M.estateCommand(s,C,'build-shiny',now);
- assert.equal(s.estate.shinyDue,now+86400000);
- s.estate.shinyDue=now+7*86400000;
- const saved=M.migrate(JSON.parse(JSON.stringify(s))),due=saved.estate.shinyDue;
- assert.equal(due,now+7*86400000);
+ assert.equal(s.estate.shinyDue,now+day);
+ const daily=s.estate.shinyDue;
+ assert.equal(M.repairShinyDeadline(s,now),s);
+ s.estate.shinyDue=now+7*day-hour;
+ const old=s.estate.shinyDue;
+ const repaired=M.tick(s,C,now);
+ assert.equal(repaired.shinyCompleted,0);
+ assert.equal(s.estate.shinyDue,old);
+ assert.equal(repaired.state.estate.shinyDue,daily-hour);
+ const saved=M.migrate(JSON.parse(JSON.stringify(repaired.state))),due=saved.estate.shinyDue;
+ assert.equal(M.repairShinyDeadline(saved,now),saved);
  assert.equal(M.tick(saved,C,due-1).shinyCompleted,0);
- const r=M.tick(saved,C,due+3*86400000,10);
+ const r=M.tick(saved,C,due+3*day,10);
  assert.equal(r.shinyCompleted,4);
- assert.equal(r.state.estate.shinyDue,due+4*86400000);
+ assert.equal(r.state.estate.shinyDue,due+4*day);
  assert.ok(r.state.collection.slice(saved.collection.length).every(b=>b.shiny));
- assert.equal(M.tick(r.state,C,due+3*86400000).shinyCompleted,0);
+ assert.equal(r.state.mergeNotices.filter(n=>n.kind==='shiny-factory').length,4);
+ assert.equal(M.tick(r.state,C,due+3*day).shinyCompleted,0);
+ const overdue={...s,estate:{...s.estate,shinyDue:now+2*day}};
+ const immediate=M.tick(overdue,C,now,1);
+ assert.equal(immediate.shinyCompleted,1);
+ assert.equal(immediate.state.estate.shinyDue,now+day);
+ const paused={...s,estate:{...s.estate,shinyProducing:false,shinyDue:0}};
+ assert.equal(M.repairShinyDeadline(paused,now),paused);
+ const alreadyDue={...s,estate:{...s.estate,shinyDue:now-1}};
+ assert.equal(M.repairShinyDeadline(alreadyDue,now),alreadyDue);
 });
 
 
@@ -672,4 +689,28 @@ test('fatigue substitutions use each identity once, preserve starters, and award
  assert.ok(M.positionFatigue(home.C,10)>0);
  assert.equal(M.positionFatigue(home.C,0),0);
  assert.ok(M.positionFatigueLimit(utility)>M.positionFatigueLimit(home.C));
+});
+
+test('Shiny reward dialog displays the actual produced bobblehead and requires acknowledgement',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function showMergeNotice(){'),ui.indexOf('function lineupProfile('));
+ const f=C.find(x=>x.rarity===5);
+ const n={seq:1,kind:'shiny-factory',form:f.id,shiny:true,received:'123',slot:null};
+ let existing=null,shown=0,prevented=false;
+ const document={getElementById:()=>existing,createElement:()=>({dataset:{},setAttribute(){},addEventListener(type,cb){if(type==='cancel')cb({preventDefault(){prevented=true}})},showModal(){shown++},remove(){existing=null}}),body:{append(d){existing=d}}};
+ const state={mergeNotices:[n]};
+ const run=new Function('state','document','F','M','esc','variantName','toy','button',block+';showMergeNotice();');
+ const render=()=>run(state,document,F,M,String,()=> 'Mythical Shiny',()=> 'bobblehead',(_,label)=>label);
+ render();
+ assert.equal(shown,1);assert.ok(prevented);
+ assert.ok(existing.innerHTML.includes('A new Shiny has arrived!'));
+ assert.ok(existing.innerHTML.includes(f.name));
+ assert.ok(existing.innerHTML.includes(String(f.year)));
+ assert.ok(existing.innerHTML.includes('Mythical Shiny'));
+ assert.ok(existing.innerHTML.includes('Tap to continue'));
+ assert.ok(!existing.innerHTML.includes('seven-day'));
+ render();assert.equal(shown,1);
+ state.mergeNotices.shift();render();assert.equal(existing,null);
+ assert.ok(ui.includes('showMergeNotice();if(r.more||mergeWork)'));
+ assert.ok(ui.includes('M.repairShinyDeadline(M.migrate(JSON.parse(raw)),Date.now())'));
 });

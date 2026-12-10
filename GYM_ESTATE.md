@@ -19,3 +19,6 @@ Personal gym defenses end after nine innings, with tied scores recorded as draws
 
 ## v0.1.21 update
 The independent Shiny Factory now produces one guaranteed Shiny every 24 hours rather than every seven days. Existing scheduled deadlines are retained; subsequent cycles use the daily interval. Unlimited offline catch-up in bounded batches, rarity odds, construction price and notification behavior are unchanged.
+
+## v0.1.24 update
+Legacy future Shiny deadlines beyond 24 hours are corrected automatically, retaining elapsed production progress up to one completed daily cycle. Existing daily/overdue deadlines and queued notifications are preserved. The reward popup shows the actual Shiny for every production completion and must be acknowledged.
