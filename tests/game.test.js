@@ -714,3 +714,50 @@ test('Shiny reward dialog displays the actual produced bobblehead and requires a
  assert.ok(ui.includes('showMergeNotice();if(r.more||mergeWork)'));
  assert.ok(ui.includes('M.repairShinyDeadline(M.migrate(JSON.parse(raw)),Date.now())'));
 });
+
+test('random duplicate wager and repeat plans stay at the original rarity',()=>{
+ let s=M.create(90,C);s.badges=[0,1,2,3,4,5,6,7];
+ const active=s.collection[0],af=F.get(active.form),tier=af.rarity;
+ const used=new Set(s.collection.map(b=>F.get(b.form).person));
+ const other=C.find(f=>f.rarity===tier&&!used.has(f.person)&&f.pos.some(p=>af.pos.includes(p)));
+ assert.ok(other);
+ const add=(f,shiny=false)=>{const b={id:String(s.nextId++),form:f.id,shiny,xp:0};s.collection.push(b);return b};
+ const first=add(af),second=add(af,true),third=add(other),fourth=add(other);
+ const singleton=C.find(f=>f.rarity===tier&&!used.has(f.person)&&f.person!==other.person&&f.pos.some(p=>af.pos.includes(p)));
+ const lone=add(singleton);
+ const ids=M.randomWagerPools(s,C)[tier].map(b=>b.id);
+ assert.deepEqual(new Set(ids),new Set([first.id,second.id,third.id,fourth.id]));
+ assert.ok(!ids.includes(active.id)&&!ids.includes(lone.id));
+ const before=JSON.stringify(s),plan=M.randomWagerPlan(s,C,tier);
+ assert.ok(ids.includes(plan.id));assert.equal(JSON.stringify(s),before);
+ assert.deepEqual(plan,M.randomWagerPlan(s,C,tier));
+ assert.equal(M.randomWagerPlan(s,C,(tier+1)%6),null);
+ assert.throws(()=>M.randomWager(s,C,tier,'not-the-stake'),/changed/);
+ const outcome=M.randomWager(s,C,tier,plan.id);
+ assert.equal(outcome.lastWager.wager,plan.id);assert.equal(outcome.lastWager.stakeTier,tier);
+ assert.equal(JSON.stringify(s),before);
+ // Explicitly exercise a surviving stake and a lost stake independently of the seeded result.
+ const won={wager:first.id,stakeTier:tier,lost:false};
+ assert.equal(M.repeatWagerPlan(s,C,won).id,first.id);
+ const lost={wager:first.id,stakeTier:tier,lost:true};
+ const after={...s,collection:s.collection.filter(b=>b.id!==first.id),lastWager:lost};
+ const next=M.repeatWagerPlan(after,C);
+ assert.ok([second.id,third.id,fourth.id].includes(next.id));
+ assert.equal(next.tier,tier);
+ assert.throws(()=>M.repeatWager(after,C,first.id),/changed/);
+ const repeat=M.repeatWager(after,C,next.id);
+ assert.equal(repeat.lastWager.wager,next.id);assert.equal(repeat.lastWager.stakeTier,tier);
+ const empty={...after,collection:s.collection.filter(b=>!ids.includes(b.id)),lastWager:lost};
+ assert.equal(M.repeatWagerPlan(empty,C),null);
+ assert.throws(()=>M.repeatWager(empty,C,first.id),/No eligible duplicate/);
+});
+test('wager random and repeat controls require explicit stake confirmation',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ assert.ok(ui.includes('M.randomWagerPools(state,C,eligible)'));
+ assert.ok(ui.includes("button('wager-random','Wager random'"));
+ assert.ok(ui.includes("button('wager-repeat','Repeat wager · '"));
+ assert.ok(ui.includes('r.wager?repeatWagerControls(r)'));
+ assert.ok(ui.includes("if(confirm('Permanently risk '+f.name"));
+ assert.ok(ui.includes('M.repeatWager(state,C,plan.id)'));
+ assert.ok(ui.includes('M.randomWager(state,C,tier,plan.id)'));
+});

@@ -599,6 +599,43 @@ function wagerPrize(s,catalog,f){
  return grant(s,drawForm(s,pool,tier));
 }
 function wagerCandidates(s,catalog){const forms=index(catalog),used=new Set(Object.values(s.lineup));return s.collection.filter(b=>!b.brilliant&&!used.has(b.id)&&s.collection.some(o=>o.id!==b.id&&forms.get(o.form).rarity===forms.get(b.form).rarity&&forms.get(o.form).pos.some(p=>forms.get(b.form).pos.includes(p))))}
+// Random stakes must be spare copies of an identity still represented in the collection.
+function randomWagerPools(s,catalog,eligible=wagerCandidates(s,catalog)){
+ const pools=Array.from({length:6},()=>[]);
+ if(s.badges.length<4)return pools;
+ const forms=index(catalog),counts=new Map();
+ for(const b of s.collection){const p=forms.get(b.form).person;counts.set(p,(counts.get(p)||0)+1)}
+ for(const b of eligible){const f=forms.get(b.form);if(counts.get(f.person)>1)pools[f.rarity].push(b)}
+ return pools;
+}
+function randomWagerPlan(s,catalog,tier){
+ assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Invalid wager tier');
+ const pool=randomWagerPools(s,catalog)[tier];
+ if(!pool.length)return null;
+ const rng={rng:s.rng},b=pick(rng,pool);
+ return {id:b.id,tier,rng:rng.rng};
+}
+function repeatWagerPlan(s,catalog,previous=s.lastWager){
+ if(!previous?.wager||s.badges.length<4||!Number.isInteger(previous.stakeTier)||previous.stakeTier<0||previous.stakeTier>=6)return null;
+ const tier=previous.stakeTier,forms=index(catalog);
+ if(!previous.lost){
+  const retained=wagerCandidates(s,catalog).find(b=>b.id===previous.wager&&forms.get(b.form).rarity===tier);
+  if(retained)return {id:retained.id,tier,rng:s.rng};
+ }
+ return randomWagerPlan(s,catalog,tier);
+}
+function randomWager(s,catalog,tier,expectedId){
+ const plan=randomWagerPlan(s,catalog,tier);
+ assert(plan,'No eligible duplicate of this rarity remains');
+ assert(plan.id===expectedId,'Random stake changed; review it again');
+ return wager({...s,rng:plan.rng},catalog,plan.id);
+}
+function repeatWager(s,catalog,expectedId){
+ const plan=repeatWagerPlan(s,catalog);
+ assert(plan,'No eligible duplicate of the original rarity remains');
+ assert(plan.id===expectedId,'Repeat stake changed; review it again');
+ return wager({...s,rng:plan.rng},catalog,plan.id);
+}
 function wager(s,catalog,id){
  assert(s.badges.length>=4,'Wager battles unlock after four gyms');
  const b=wagerCandidates(s,catalog).find(x=>x.id===id);assert(b,'Wager requires a spare and comparable replacement; active roster protected');
@@ -610,6 +647,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);
