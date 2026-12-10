@@ -344,6 +344,32 @@ function sellBobblehead(s,catalog,id){
  next.inventoryHistory=next.inventoryHistory.slice(0,100);
  validate(next,catalog,false,true);return {state:next,amount};
 }
+// Page sales are limited to the exact rendered owned-copy IDs.
+function pageSalePlan(s,catalog,ids){
+ assert(Array.isArray(ids)&&ids.length<=20&&new Set(ids).size===ids.length,'Invalid collection page');
+ const owned=new Map(s.collection.map(b=>[b.id,b])),active=new Set(Object.values(s.lineup)),forms=index(catalog);
+ const items=[];let amount=0,protectedCount=0,missing=0;
+ for(const id of ids){
+  const b=owned.get(id);
+  if(!b){missing++;continue}
+  if(active.has(id)||b.shiny||b.brilliant){protectedCount++;continue}
+  const bp=sellPrice(forms.get(b.form),b);
+  items.push({id,form:b.form,bp});amount+=bp;
+ }
+ return {items,amount,protectedCount,missing};
+}
+function sellPage(s,catalog,ids){
+ const plan=pageSalePlan(s,catalog,ids);
+ assert(!plan.missing,'Collection page changed; refresh before selling');
+ assert(plan.items.length,'No eligible players on this page');
+ const next=migrate(s),sold=new Set(plan.items.map(b=>b.id));
+ next.collection=next.collection.filter(b=>!sold.has(b.id));
+ next.bp+=plan.amount;
+ for(const item of plan.items)next.inventoryHistory.unshift({kind:'sale',...item});
+ next.inventoryHistory=next.inventoryHistory.slice(0,100);
+ validate(next,catalog,false,true);
+ return {state:next,amount:plan.amount,count:plan.items.length,protectedCount:plan.protectedCount};
+}
 function assign(s,catalog,slot,id){
  assert(SLOTS.includes(slot),'Invalid position');const next=migrate(s);next.lineup[slot]=id;const before=validate(s,catalog,false,true),after=validate(next,catalog,false,true);assert(after<=allowance(next)||after<before,'Team exceeds roster allowance; choose a lower-cost replacement');return next;
 }
@@ -758,6 +784,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,autoWagerBatch,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,autoWagerBatch,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

@@ -940,3 +940,38 @@ test('auto wager controls start and stop a yielding foreground loop without repl
  assert.ok(ui.includes("wagerReward?'Shiny wager prize!'"));
  assert.ok(ui.includes("if(a==='wager-auto-stop'){stopAutoWager()"));
 });
+
+test('page sale sells only exact displayed ordinary spare IDs and credits BP once',()=>{
+ const s=M.create(79,C),f=C.find(x=>x.rarity===5);
+ const add=(shiny=false,brilliant=false)=>{const b={id:String(s.nextId++),form:f.id,shiny,brilliant,xp:0};s.collection.push(b);return b};
+ const normal=add(),second=add(),shiny=add(true),brilliant=add(true,true),outside=add();
+ const ids=[s.lineup.C,normal.id,second.id,shiny.id,brilliant.id];
+ const before=JSON.stringify(s),plan=M.pageSalePlan(s,C,ids);
+ assert.deepEqual(plan.items.map(b=>b.id),[normal.id,second.id]);
+ assert.equal(plan.amount,2*M.SELL_BP[5]);assert.equal(plan.protectedCount,3);
+ const r=M.sellPage(s,C,ids);
+ assert.equal(JSON.stringify(s),before);
+ assert.equal(r.count,2);assert.equal(r.state.bp,s.bp+plan.amount);
+ assert.deepEqual(r.state.lineup,s.lineup);
+ assert.ok([shiny.id,brilliant.id,outside.id,s.lineup.C].every(id=>r.state.collection.some(b=>b.id===id)));
+ assert.ok(!r.state.collection.some(b=>b.id===normal.id||b.id===second.id));
+ assert.equal(r.state.inventoryHistory.filter(h=>h.kind==='sale').length,2);
+ assert.throws(()=>M.sellPage(r.state,C,ids),/page changed/);
+ assert.throws(()=>M.sellPage(s,C,[normal.id,normal.id]),/Invalid collection page/);
+ assert.throws(()=>M.sellPage(s,C,Array.from({length:21},(_,i)=>String(i))),/Invalid collection page/);
+ assert.throws(()=>M.sellPage(s,C,[shiny.id,brilliant.id,s.lineup.C]),/No eligible/);
+ assert.equal(M.sellBobblehead(s,C,shiny.id).amount,2*M.SELL_BP[5]);
+});
+test('collection page sale uses the same filtered and sorted slice as the displayed cards',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function collection(){'),ui.indexOf('function applyCollectionFilters()'));
+ assert.ok(block.includes('visible=items.slice(page*20,page*20+20)'));
+ assert.ok(block.includes('visibleIds=visible.map(b=>b.id)'));
+ assert.ok(block.includes('M.pageSalePlan(state,C,visibleIds)'));
+ assert.ok(block.includes('visible.map(figure)'));
+ assert.ok(block.includes("button('sell-page','Sell all on this page'"));
+ const handler=ui.slice(ui.indexOf("else if(a==='sell-page')"),ui.indexOf("else if(a==='sell'){"));
+ assert.ok(handler.includes('b.dataset.ids'));
+ assert.ok(handler.includes('if(confirm('));
+ assert.ok(handler.includes('M.sellPage(state,C,ids)'));
+});
