@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.28-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.29-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -110,3 +110,6 @@ Battle play-by-play no longer auto-scrolls; users can scroll manually. Repeat Wa
 
 ## v0.1.28
 Automatic substitutes are now uniquely assigned by player identity across all nine position slots. A maximum-coverage, maximum-total-effective-ability assignment uses at most one copy or season form of any player, excluding starter identities and a wagered copy. The displayed bench is the actual designated substitution roster; no duplicate assignments or unassigned fallback reserves. Empty slots are allowed if there are insufficient distinct eligible players. Existing fatigue, XP, roster allowance and saves are unchanged.
+
+## v0.1.29
+All six pack tiers now support purchases of 1, 10, 100 or 1,000 packs at the normal per-pack price, with the original tier/identity/season distribution and 1-in-128 Shiny odds. Bulk purchases save atomically and show one summary with only Shiny pulls and Shiny automatic-merge rewards. Ordinary bulk-generated automatic merges are counted rather than individually announced; existing reward notices are preserved. Single-pack results and ordinary automatic merge rules are unchanged. No save-format changes.

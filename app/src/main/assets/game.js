@@ -149,7 +149,53 @@ function rebalanceLegacy(s,catalog){
  for(const slot of SLOTS){let {b,f}=picks[slot];if(!b){b={id:String(next.nextId++),form:f.id,shiny:false};next.collection.push(b)}next.lineup[slot]=b.id}
  next.legacyRebalance=false;validate(next,catalog);return next;
 }
-function openPack(s,catalog,tier){assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Unknown pack');assert(s.bp>=PRICES[tier],'Not enough BP');const next=migrate(s),f=drawForm(next,catalog,tier);next.bp-=PRICES[tier];const b=grant(next,f);validate(next,catalog,false,true);return {state:next,bobble:b}}
+const PACK_QUANTITIES=[1,10,100,1000];
+function openPacks(s,catalog,tier,quantity){
+ assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Unknown pack');
+ assert(PACK_QUANTITIES.includes(quantity),'Invalid pack quantity');
+ const price=PRICES[tier]*quantity;
+ assert(s.bp>=price,'Not enough BP');
+ const next=migrate(s),groups=Array.from({length:6},()=>new Map());
+ // Prepare the same tier/identity/season distribution once for the whole purchase.
+ for(const f of catalog)if(f.rarity>=tier){
+  const g=groups[f.rarity];if(!g.has(f.person))g.set(f.person,[]);g.get(f.person).push(f);
+ }
+ const tiers=[],pools=groups.map(g=>[...g.values()]);
+ for(let i=tier;i<6;i++)if(pools[i].length)tiers.push(i);
+ assert(tiers.length,'No available bobbleheads in this pack');
+ const bobbles=[];
+ next.bp-=price;
+ for(let i=0;i<quantity;i++){
+  const t=weightedPick(next,tiers,j=>PACK_WEIGHTS[tier][j]);
+  const f=weightedPick(next,pick(next,pools[t]),x=>qualityWeight(x,tier));
+  bobbles.push(grant(next,f));
+ }
+ validate(next,catalog,false,true);
+ return {state:next,bobbles,price};
+}
+function openPack(s,catalog,tier){
+ const r=openPacks(s,catalog,tier,1);
+ return {state:r.state,bobble:r.bobbles[0]};
+}
+// Bulk purchases are atomic and retain the same automatic merge rules.
+// Consolidate only newly generated merge notices; prior notices stay queued.
+function openBulkPacks(s,catalog,tier,quantity){
+ assert(quantity!==1,'Use single pack purchase');
+ const opened=openPacks(s,catalog,tier,quantity);
+ const shinies=opened.bobbles.filter(b=>b.shiny).map(b=>({...b}));
+ let next=opened.state,mergeCount=0,more;
+ const previousSeq=next.noticeSeq;
+ do{
+  const r=settleAutoMerges(next,catalog,256);
+  next=r.state;mergeCount+=r.count;more=r.more;
+ }while(more);
+ const notices=next.mergeNotices.filter(n=>n.seq>previousSeq);
+ const mergeShinies=notices.filter(n=>n.shiny).map(n=>({id:n.received,form:n.form,shiny:true,brilliant:!!n.brilliant,xp:next.collection.find(b=>b.id===n.received)?.xp??0}));
+ const lineupChanges=notices.filter(n=>n.slot).length;
+ next.mergeNotices=next.mergeNotices.filter(n=>n.seq<=previousSeq);
+ validate(next,catalog,false,true);
+ return {state:next,quantity,price:opened.price,shinies,mergeShinies,mergeCount,lineupChanges};
+}
 function duplicateCandidates(s,catalog,tier,protectedId=null){
  const forms=index(catalog),active=new Set(Object.values(s.lineup)),groups=new Map();
  for(const b of s.collection){const f=forms.get(b.form);if(f.rarity!==tier)continue;if(!groups.has(f.person))groups.set(f.person,[]);groups.get(f.person).push(b)}
@@ -678,6 +724,6 @@ function wager(s,catalog,id){
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

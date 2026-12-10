@@ -844,3 +844,47 @@ test('automatic bench has unique identities and maximizes coverage then ability'
  assert.ok(played.substitutions.length>0);
  assert.ok(played.substitutions.every(sub=>stronger[sub.slot][0].owned===sub.in));
 });
+
+test('bulk packs preserve seeded single-pull odds, cost and atomicity',()=>{
+ const s=M.create(4,C);s.bp=100000000;
+ assert.deepEqual(M.PACK_QUANTITIES,[1,10,100,1000]);
+ for(const tier of [0,2,5]){
+  let single=s;const bobbles=[];
+  for(let i=0;i<10;i++){const r=M.openPack(single,C,tier);single=r.state;bobbles.push(r.bobble)}
+  const bulk=M.openPacks(s,C,tier,10);
+  assert.deepEqual(bulk.bobbles,bobbles);
+  assert.deepEqual(bulk.state,single);
+ }
+ for(const q of [100,1000]){
+  const r=M.openPacks(s,C,0,q);
+  assert.equal(r.bobbles.length,q);
+  assert.equal(r.state.collection.length,s.collection.length+q);
+  assert.equal(r.state.bp,s.bp-M.PRICES[0]*q);
+  assert.equal(new Set(r.bobbles.map(b=>b.id)).size,q);
+ }
+ const before=JSON.stringify(s);
+ assert.throws(()=>M.openPacks(s,C,0,9),/quantity/);
+ assert.throws(()=>M.openPacks({...s,bp:999},C,0,10),/Not enough BP/);
+ assert.equal(JSON.stringify(s),before);
+});
+test('bulk pack summary consolidates automatic merges and retains only Shiny reward cards',()=>{
+ let s=M.create(4,C);s.bp=100000000;
+ const raw=M.openPacks(s,C,0,100);
+ const expected=raw.bobbles.filter(b=>b.shiny);
+ let settled=raw.state,more,count=0;
+ do{const r=M.settleAutoMerges(settled,C,256);settled=r.state;more=r.more;count+=r.count}while(more);
+ const r=M.openBulkPacks(s,C,0,100);
+ assert.deepEqual(r.shinies,expected);
+ assert.equal(r.mergeCount,count);
+ assert.deepEqual(r.state.collection,settled.collection);
+ assert.equal(r.state.bp,s.bp-M.PRICES[0]*100);
+ assert.equal(r.state.mergeNotices.length,s.mergeNotices.length);
+ assert.ok(r.mergeShinies.every(b=>b.shiny));
+ assert.equal(M.settleAutoMerges(r.state,C).count,0);
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function bulkPackSummary('),ui.indexOf('function ',ui.indexOf('function bulkPackSummary(')+10));
+ const summary=new Function('money','esc','M','figure',block+';return bulkPackSummary;')(String,String,M,b=>'<card>'+b.id+'</card>');
+ const html=summary({quantity:10,price:1000,shinies:[{id:'shiny'}],mergeShinies:[],mergeCount:0,lineupChanges:0},0);
+ assert.ok(html.includes('<card>shiny</card>'));assert.ok(html.includes('1 Shinies pulled'));
+ assert.ok(summary({quantity:10,price:1000,shinies:[],mergeShinies:[],mergeCount:0,lineupChanges:0},0).includes('No Shinies pulled'));
+});

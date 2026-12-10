@@ -129,7 +129,11 @@ function estateScreen(){
  html+='</div><div class="panel"><h2>Shiny Factory</h2><p>One guaranteed Shiny every 24 hours. Rarity is random.</p>'+M.SHINY_FACTORY_WEIGHTS.map((w,t)=>'<p>'+M.RARITY[t]+' · '+w/10000+'%</p>').join('')+(e.shinyBuilt?'<p>Produced: '+e.shinyProduced+' · '+(e.shinyProducing?'Production active':'Paused')+'</p>'+(!e.shinyProducing?estateButton('resume-shiny','Resume daily production'):'')+(e.lastShiny&&owned(e.lastShiny)?'<div class="collection">'+figure(owned(e.lastShiny))+'</div>':''):estateButton('build-shiny','Build · '+money(M.SHINY_FACTORY_COST)+' BP',state.bp<M.SHINY_FACTORY_COST))+'</div>';
  app.innerHTML=html;
 }
-function packs(){app.innerHTML='<h1>Bobblehead shop</h1><p class="muted">One historical bobblehead per pack. Higher tiers and strong season forms are much less likely in cheap packs. Shiny chance remains 1 in 128.</p>'+M.PRICES.map((price,i)=>'<div class="panel"><div class="gym"><div><h2><span class="rarity r'+i+'">'+esc(M.RARITY[i])+'</span></h2><p>'+money(price)+' BP</p></div>'+button('pack','Open pack','data-tier="'+i+'" '+(state.bp<price?'disabled':''),'primary')+'</div><details><summary>Rarity odds</summary><p class="muted">'+M.PACK_WEIGHTS[i].map((w,j)=>w?esc(M.RARITY[j])+': '+String(w/10000)+'%':'').filter(Boolean).join(' · ')+'</p></details></div>').join('')}
+function packs(){app.innerHTML='<h1>Bobblehead shop</h1><p class="muted">One historical bobblehead per pack. Higher tiers and strong season forms are much less likely in cheap packs. Shiny chance remains 1 in 128. Bulk purchases show only Shiny rewards.</p>'+M.PRICES.map((price,i)=>'<div class="panel"><h2><span class="rarity r'+i+'">'+esc(M.RARITY[i])+'</span></h2><div class="pack-quantities">'+M.PACK_QUANTITIES.map(q=>button('pack',(q===1?'Open 1 pack':'Open '+money(q)+' packs')+' · '+money(price*q)+' BP','data-tier="'+i+'" data-quantity="'+q+'" '+(state.bp<price*q?'disabled':''),q===1?'primary':'')).join('')+'</div><details><summary>Rarity odds</summary><p class="muted">'+M.PACK_WEIGHTS[i].map((w,j)=>w?esc(M.RARITY[j])+': '+String(w/10000)+'%':'').filter(Boolean).join(' · ')+'</p></details></div>').join('')}
+function bulkPackSummary(r,tier){
+ const cards=items=>'<div class="collection">'+items.map(figure).join('')+'</div>';
+ return '<h1>'+money(r.quantity)+' '+esc(M.RARITY[tier])+' packs opened!</h1><p>'+money(r.price)+' BP spent · '+r.shinies.length+' Shinies pulled</p>'+(r.shinies.length?cards(r.shinies):'<p>No Shinies pulled in this batch.</p>')+(r.mergeCount?'<p class="muted">'+money(r.mergeCount)+' automatic merges completed'+(r.lineupChanges?' · '+r.lineupChanges+' active lineup replacements':'')+'.</p>':'')+(r.mergeShinies.length?'<h2>Shinies from automatic merges</h2>'+cards(r.mergeShinies):'');
+}
 function sortWagerPlayers(pool){
  return [...pool].sort((a,b)=>form(b).rarity-form(a).rarity||M.cost(form(b),b)-M.cost(form(a),a)||form(a).name.localeCompare(form(b).name)||Number(b.id)-Number(a.id));
 }
@@ -248,7 +252,13 @@ document.addEventListener('click',ev=>{
  else if(a==='league-auto'){save(M.beginLeagueIdle(state,C,Date.now()));screen='League';render()}
  else if(a==='league-stop'){save(M.stopLeagueIdle(state));render()}
  else if(a==='league-battle'){save(M.leagueBattle(state,C));battleKind='league';screen='Battle';render()}
- else if(a==='pack'){const r=M.openPack(state,C,Number(b.dataset.tier));save(r.state);render();modal('<h1>Pack opened!</h1><div class="collection">'+figure(r.bobble)+'</div>')}
+ else if(a==='pack'){
+  const tier=Number(b.dataset.tier),q=Number(b.dataset.quantity||1);
+  if(q===1){const r=M.openPack(state,C,tier);save(r.state);render();modal('<h1>Pack opened!</h1><div class="collection">'+figure(r.bobble)+'</div>')}
+  else {
+   const r=M.openBulkPacks(state,C,tier,q);save(r.state);render();modal(bulkPackSummary(r,tier));
+  }
+ }
  else if(a==='skip')finishBattle();
  else if(a==='wager-select'){if(!M.wagerCandidates(state,C).some(x=>x.id===id&&(!wagerDuplicatesOnly||duplicatePeople(state.collection,form).has(form(x).person))))throw Error('This bobblehead is no longer eligible');wagerSelected=id;render()}
  else if(a==='wager-prev'||a==='wager-next'){wagerPage+=a==='wager-prev'?-1:1;render()}
