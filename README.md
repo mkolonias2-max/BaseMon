@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.34-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.35-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -128,3 +128,6 @@ Collection now has Sell all by rarity, a six-tier dropdown with an eligible coun
 
 ## v0.1.34
 Automatic wagers now resolve one match every 15 seconds (240/hour theoretical maximum), with a live countdown and progress bar. First match waits 15 seconds; returning from the background starts a fresh cycle, with no catch-up. Manual wagers and Repeat Wager are unchanged. All rewards produced by auto wagers, including Shiny prizes and Shiny automatic exchanges, are silent and counted in the session statistics. Other existing reward notices are unchanged. Existing saves remain compatible.
+
+## v0.1.35
+Natural Shiny chance is now 1 in 2,000 (0.05%), down from 1 in 128. The shared grant function applies this chance to pack pulls, ordinary factory production, wager prizes, title rewards and random ordinary merge outputs. Guaranteed Shiny Factory production, guaranteed Shiny fusion and Mythical Shiny upgrades remain unchanged. Existing owned Shinies and Brilliants are unaffected.
