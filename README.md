@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.26-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.27-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -104,3 +104,6 @@ Wagers now offers a random eligible duplicate option for each of the six rarity 
 
 ## v0.1.26
 Random duplicate wagers and random replacement stakes after a loss now exclude all Shinies and Brilliant Mythicals. Only ordinary eligible duplicate copies count toward random tier availability. Explicitly selected manual Shiny wagers and repeats of a retained, explicitly confirmed stake remain unchanged. No save-format changes.
+
+## v0.1.27
+Battle play-by-play no longer auto-scrolls; users can scroll manually. Repeat Wager sits beside Skip to result and enables once the result is revealed and an eligible stake remains. Skip is disabled once the result is revealed. Repeat Wager immediately begins the next match without a confirmation dialog; initial wagers still require confirmation. Random stake protections and same-tier repeat rules remain unchanged.

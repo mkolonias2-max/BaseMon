@@ -778,3 +778,32 @@ test('random wagers never risk Shiny or Brilliant copies, even if they are the o
  for(let rng=0;rng<100;rng++)assert.equal(M.randomWagerPlan({...mixed,rng},catalog,5).id,'3');
  assert.equal(M.repeatWagerPlan(mixed,catalog,{wager:'4',stakeTier:5,lost:true}).id,'3');
 });
+
+test('battle commentary stays manually scrollable and repeat wager sits beside skip',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function battleView(){'),ui.indexOf('function modal('));
+ assert.ok(!block.includes('scrollTop')&&!block.includes('scrollIntoView')&&!block.includes('scrollTo('));
+ assert.ok(block.includes('log.append(div)'));
+ assert.ok(block.includes('class="row battle-actions"'));
+ assert.ok(block.includes('id="skip-result"'));
+ assert.ok(block.includes('id="repeat-wager" disabled'));
+ const view=block.slice(0,block.indexOf('function repeatWagerControls'));
+ assert.ok(view.indexOf("button('skip','Skip to result'")<view.indexOf("button('wager-repeat','Repeat wager · '"));
+ const helper=block.slice(block.indexOf('function repeatWagerControls'),block.indexOf('function finishBattle'));
+ const repeat={disabled:true},document={getElementById:id=>id==='repeat-wager'?repeat:null};
+ const state={},r={wager:'1',stakeTier:0,lost:true};
+ const run=(plan)=>new Function('state','C','M','document','esc','button','r',helper+';return repeatWagerControls(r);')(state,[],{RARITY:['Common'],repeatWagerPlan:()=>plan},document,String,(_,label)=>label,r);
+ assert.ok(run({id:'2'}).includes('Next random eligible duplicate'));assert.equal(repeat.disabled,false);
+ assert.ok(run(null).includes('No eligible stake remains'));assert.equal(repeat.disabled,true);
+ assert.ok(block.includes('if(skip)skip.disabled=true'));
+});
+test('repeat wager starts immediately while initial random wagers still confirm',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const repeat=ui.slice(ui.indexOf("else if(a==='wager-repeat')"),ui.indexOf("else if(a==='wager-random')"));
+ assert.ok(repeat.includes('save(M.repeatWager(state,C,plan.id))'));
+ assert.ok(!repeat.includes('confirm('));
+ assert.ok(repeat.includes("screen='Battle';render()"));
+ const random=ui.slice(ui.indexOf("else if(a==='wager-random')"),ui.indexOf("else if(a==='wager'){"));
+ assert.ok(random.includes('if(confirm('));
+ assert.ok(random.includes('save(M.randomWager(state,C,tier,plan.id))'));
+});

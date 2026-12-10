@@ -20,3 +20,9 @@
 
 /* Keep horizontally scrolling tabs at their natural width. */
 nav{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}nav>button{flex:0 0 auto}
+
+/* Keep battle controls side by side and leave commentary scrolling to the player. */
+.battle-actions{margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.battle-actions>button:only-child{grid-column:1/-1}
+.battle-actions>button{min-width:0;overflow-wrap:anywhere}
+.log{overflow-anchor:none}
