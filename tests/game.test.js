@@ -726,7 +726,7 @@ test('random duplicate wager and repeat plans stay at the original rarity',()=>{
  const singleton=C.find(f=>f.rarity===tier&&!used.has(f.person)&&f.person!==other.person&&f.pos.some(p=>af.pos.includes(p)));
  const lone=add(singleton);
  const ids=M.randomWagerPools(s,C)[tier].map(b=>b.id);
- assert.deepEqual(new Set(ids),new Set([first.id,second.id,third.id,fourth.id]));
+ assert.deepEqual(new Set(ids),new Set([first.id,third.id,fourth.id]));
  assert.ok(!ids.includes(active.id)&&!ids.includes(lone.id));
  const before=JSON.stringify(s),plan=M.randomWagerPlan(s,C,tier);
  assert.ok(ids.includes(plan.id));assert.equal(JSON.stringify(s),before);
@@ -742,7 +742,9 @@ test('random duplicate wager and repeat plans stay at the original rarity',()=>{
  const lost={wager:first.id,stakeTier:tier,lost:true};
  const after={...s,collection:s.collection.filter(b=>b.id!==first.id),lastWager:lost};
  const next=M.repeatWagerPlan(after,C);
- assert.ok([second.id,third.id,fourth.id].includes(next.id));
+ assert.ok([third.id,fourth.id].includes(next.id));
+ assert.ok(M.wagerCandidates(s,C).some(b=>b.id===second.id),'Manual Shiny wagering remains available');
+ assert.equal(M.repeatWagerPlan(s,C,{wager:second.id,stakeTier:tier,lost:false}).id,second.id);
  assert.equal(next.tier,tier);
  assert.throws(()=>M.repeatWager(after,C,first.id),/changed/);
  const repeat=M.repeatWager(after,C,next.id);
@@ -760,4 +762,19 @@ test('wager random and repeat controls require explicit stake confirmation',()=>
  assert.ok(ui.includes("if(confirm('Permanently risk '+f.name"));
  assert.ok(ui.includes('M.repeatWager(state,C,plan.id)'));
  assert.ok(ui.includes('M.randomWager(state,C,tier,plan.id)'));
+});
+
+test('random wagers never risk Shiny or Brilliant copies, even if they are the only duplicates',()=>{
+ const catalog=[{id:'myth',person:'myth',rarity:5,pos:['C']}];
+ const shiny={id:'1',form:'myth',shiny:true},brilliant={id:'2',form:'myth',shiny:true,brilliant:true};
+ const state={rng:123,badges:[0,1,2,3],lineup:{},collection:[shiny,brilliant]};
+ assert.ok(M.wagerCandidates(state,catalog).some(b=>b.id===shiny.id));
+ assert.equal(M.randomWagerPools(state,catalog)[5].length,0);
+ assert.equal(M.randomWagerPlan(state,catalog,5),null);
+ assert.equal(M.repeatWagerPlan(state,catalog,{wager:'3',stakeTier:5,lost:true}),null);
+ const normal={id:'3',form:'myth',shiny:false};
+ const mixed={...state,collection:[shiny,brilliant,normal]};
+ assert.deepEqual(M.randomWagerPools(mixed,catalog)[5].map(b=>b.id),['3']);
+ for(let rng=0;rng<100;rng++)assert.equal(M.randomWagerPlan({...mixed,rng},catalog,5).id,'3');
+ assert.equal(M.repeatWagerPlan(mixed,catalog,{wager:'4',stakeTier:5,lost:true}).id,'3');
 });

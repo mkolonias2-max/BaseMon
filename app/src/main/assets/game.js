@@ -605,7 +605,7 @@ function randomWagerPools(s,catalog,eligible=wagerCandidates(s,catalog)){
  if(s.badges.length<4)return pools;
  const forms=index(catalog),counts=new Map();
  for(const b of s.collection){const p=forms.get(b.form).person;counts.set(p,(counts.get(p)||0)+1)}
- for(const b of eligible){const f=forms.get(b.form);if(counts.get(f.person)>1)pools[f.rarity].push(b)}
+ for(const b of eligible){const f=forms.get(b.form);if(!b.shiny&&!b.brilliant&&counts.get(f.person)>1)pools[f.rarity].push(b)}
  return pools;
 }
 function randomWagerPlan(s,catalog,tier){
