@@ -387,7 +387,7 @@ test('collection reserve filter excludes only active owned instances',()=>{
  assert.ok(block.includes("reservesOnly=document.getElementById('reserves-only').checked;"));
  // Exercise the real filter expression with two copies of the same form.
  const expression=block.slice(block.indexOf('const active='),block.indexOf(' const tie='));
- const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople',expression+';return items;');
+ const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople','collectionShinyOnly=false',expression+';return items;');
  const state={lineup:{C:'1'},collection:[{id:'1'},{id:'2'},{id:'3'}]};
  const form=b=>({name:'Example',year:1990,rarity:0,pos:b.id==='3'?['SP']:['C']});
  assert.deepEqual(run(state,form,M,true,'C','',false,()=>new Set()).map(b=>b.id),['2']);
@@ -441,7 +441,7 @@ test('duplicate filters count all owned copies by identity, not season or visibl
  assert.deepEqual([...duplicates(collection,lookup)],['p1']);
  const block=ui.slice(ui.indexOf('function collection(){'),ui.indexOf('function mergeScreen()'));
  const expr=block.slice(block.indexOf('const active='),block.indexOf(' const tie='));
- const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople',expr+';return items;');
+ const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople','collectionShinyOnly=false',expr+';return items;');
  const state={lineup:{C:'1'},collection};
  assert.deepEqual(run(state,lookup,M,false,'all','',true,duplicates).map(b=>b.id),['1','2']);
  assert.deepEqual(run(state,lookup,M,true,'DH','',true,duplicates).map(b=>b.id),['2']);
@@ -615,4 +615,25 @@ test('daily Shiny factory preserves an existing weekly deadline and catches up w
  assert.equal(r.state.estate.shinyDue,due+4*86400000);
  assert.ok(r.state.collection.slice(saved.collection.length).every(b=>b.shiny));
  assert.equal(M.tick(r.state,C,due+3*86400000).shinyCompleted,0);
+});
+
+
+test('collection Shiny / Brilliant filter combines with existing filters',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function collection(){'),ui.indexOf('function mergeScreen()'));
+ const expr=block.slice(block.indexOf('const active='),block.indexOf(' const tie='));
+ const helper=ui.slice(ui.indexOf('function duplicatePeople('),ui.indexOf('function collection()'));
+ const duplicates=new Function(helper+';return duplicatePeople;')();
+ const run=new Function('state','form','M','reservesOnly','positionFilter','filter','collectionDuplicatesOnly','duplicatePeople','collectionShinyOnly',expr+';return items;');
+ const state={lineup:{C:'2'},collection:[{id:'1'},{id:'2',shiny:true},{id:'3',brilliant:true},{id:'4',shiny:true},{id:'5'}]};
+ const form=b=>({person:['1','2','3'].includes(b.id)?'p1':'p'+b.id,name:b.id==='4'?'Other':'Example',year:1990,rarity:5,pos:b.id==='4'?['SP']:['C']});
+ const ids=(reserve,pos,search,dup,shiny)=>run(state,form,M,reserve,pos,search,dup,duplicates,shiny).map(b=>b.id);
+ assert.deepEqual(ids(false,'all','',false,false),['1','2','3','4','5']);
+ assert.deepEqual(ids(false,'all','',false,true),['2','3','4']);
+ assert.deepEqual(ids(true,'C','',true,true),['3']);
+ assert.deepEqual(ids(false,'all','Other',false,true),['4']);
+ assert.deepEqual(ids(false,'SP','',true,true),[]);
+ assert.ok(block.includes('id="collection-shiny-only"'));
+ assert.ok(block.includes("collectionShinyOnly=document.getElementById('collection-shiny-only').checked;page=0;render()"));
+ assert.ok(block.includes("'collection-duplicates-only','collection-shiny-only'].includes"));
 });
