@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.22-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.23-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -92,3 +92,6 @@ Shiny Factory production increased to one guaranteed Shiny every 24 hours. Rarit
 
 ## v0.1.22
 Collection includes a combined Display only Shiny / Brilliant players filter. It applies immediately, resets pagination, and combines with search, position, duplicate and reserve filters. The preference is retained during the open app session. No gameplay or save format changes.
+
+## v0.1.23
+Automatic substitutes for C, 1B, 2B, 3B, SS, LF, CF, RF and DH. For each position, owned reserves are ranked by effective hitting/fielding ability (including Shiny, Brilliant and training bonuses), excluding all starting identities and any wagered copy. Multi-position players can cover multiple positions but may enter only once; the next eligible reserve is used if needed. Each position can be substituted once per game. Position-player workload accumulates from fielding innings and plate appearances; HP delays fatigue. Fatigue reduces batting/fielding/running abilities and triggers substitutions at inning/plate-appearance boundaries. Both teams experience fatigue; only the human collection supplies extra reserves. SP/RP behavior is unchanged. Substitutes receive XP only if they actually participate; lineups reset each game. Starting roster allowance remains unchanged and automatically selected reserves are not charged against it. Bench selections are derived, not stored, and can change after inventory changes. Existing saves require no migration. Fatigue thresholds and AI balance are provisional.

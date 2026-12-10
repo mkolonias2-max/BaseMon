@@ -302,9 +302,36 @@ function assign(s,catalog,slot,id){
  assert(SLOTS.includes(slot),'Invalid position');const next=migrate(s);next.lineup[slot]=id;const before=validate(s,catalog,false,true),after=validate(next,catalog,false,true);assert(after<=allowance(next)||after<before,'Team exceeds roster allowance; choose a lower-cost replacement');return next;
 }
 function setOrder(s,catalog,order){const next=migrate(s);next.order=order.slice();validate(next,catalog,false,true);return next}
+const POSITION_SLOTS=SLOTS.slice(0,9);
+function ownedPlayer(f,b){return {...f,owned:b.id,shiny:b.shiny,brilliant:!!b.brilliant,stats:attributes(f,b),pitch:pitchStats(f,b),contact:trainedRating(f.contact,b),cost:cost(f,b)}}
 function team(s,catalog){
  const forms=index(catalog),owned=new Map(s.collection.map(b=>[b.id,b]));
- return Object.fromEntries(SLOTS.map(slot=>{const b=owned.get(s.lineup[slot]);const f=forms.get(b.form);return [slot,{...f,owned:b.id,shiny:b.shiny,stats:attributes(f,b),pitch:pitchStats(f,b),contact:trainedRating(f.contact,b),cost:cost(f,b)}]}))
+ return Object.fromEntries(SLOTS.map(slot=>{const b=owned.get(s.lineup[slot]);return [slot,ownedPlayer(forms.get(b.form),b)]}))
+}
+// Position-player ability uses the hitting/fielding component, not pitching grades or rarity.
+function positionAbility(f){const a=f.stats;return .25*f.contact+.19*a[3]+.15*a[1]+.14*a[2]+.12*a[4]+.08*a[5]+.07*a[0]}
+function benchCandidates(s,catalog,excludedId=null){
+ const forms=index(catalog),active=new Set(Object.values(s.lineup)),people=new Set(s.collection.filter(b=>active.has(b.id)).map(b=>forms.get(b.form).person));
+ const result=Object.fromEntries(POSITION_SLOTS.map(slot=>[slot,[]]));
+ const ranked=[];
+ for(const b of s.collection){
+  const f=forms.get(b.form);
+  if(active.has(b.id)||b.id===excludedId||people.has(f.person)||!POSITION_SLOTS.some(slot=>f.pos.includes(slot)))continue;
+  const player=ownedPlayer(f,b);ranked.push({player,ability:positionAbility(player)});
+ }
+ ranked.sort((a,b)=>b.ability-a.ability||Number(a.player.owned)-Number(b.player.owned));
+ const seen=Object.fromEntries(POSITION_SLOTS.map(slot=>[slot,new Set()]));
+ for(const {player} of ranked)for(const slot of POSITION_SLOTS)if(player.pos.includes(slot)&&!seen[slot].has(player.person)){
+  result[slot].push(player);seen[slot].add(player.person);
+ }
+ return result;
+}
+function positionFatigueLimit(p){return 5+p.stats[0]/20}
+function positionFatigue(p,work){return Math.min(22,Math.max(0,work-positionFatigueLimit(p)*.65)*3)}
+function fatiguedPositionPlayer(p,work){
+ const penalty=positionFatigue(p,work);
+ if(!penalty)return p;
+ return {...p,contact:Math.max(1,p.contact-penalty),stats:p.stats.map((v,i)=>i===0?v:Math.max(1,v-penalty))};
 }
 function themeScore(f,theme){return theme==='speed'?f.stats[5]:theme==='defense'?f.stats[2]:theme==='power'?f.stats[3]:theme==='pitch'?f.pitch[1]:theme==='history'?f.rarity*15:theme==='legend'||theme==='myth'?f.rarity*20:50}
 const opponentCache=new WeakMap();
@@ -320,25 +347,41 @@ function opponent(s,catalog,gym,stage=CHALLENGERS){
  }
  cache.set(key,out);return out;
 }
-function play(s,home,away,orders=[BAT,BAT],maxInnings=18){
+function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={}){
  const score=[0,0],logs=[],turn=[0,0],relief=[false,false],work=[0,0],hits=[0,0];let inning=1;
- const teams=[away,home],participants=new Set();
+ // Copy the rosters so in-game changes never mutate the lineup or cached AI teams.
+ const teams=[{...away},{...home}],participants=new Set(),substitutions=[];
+ const load=teams.map(()=>Object.fromEntries(POSITION_SLOTS.map(slot=>[slot,0])));
+ const replaced=new Set(),entered=new Set(SLOTS.map(slot=>home[slot].person));
  function participate(p){if(p.owned)participants.add(p.owned)}
- for(const slot of SLOTS.slice(0,8))participate(home[slot]);
  function currentPitch(side){return teams[side][relief[side]?'RP':'SP']}
  function emit(text){logs.push(text)}
+ function maybeSub(side,slot){
+  if(side!==1||replaced.has(slot))return;
+  const outgoing=teams[side][slot];
+  if(load[side][slot]<positionFatigueLimit(outgoing))return;
+  const incoming=(homeBench[slot]||[]).find(p=>p.pos.includes(slot)&&!entered.has(p.person));
+  if(!incoming)return;
+  teams[side][slot]=incoming;load[side][slot]=0;replaced.add(slot);entered.add(incoming.person);
+  substitutions.push({inning,slot,out:outgoing.owned,in:incoming.owned});
+  emit('Inning '+inning+': '+incoming.name+' replaces '+outgoing.name+' at '+slot+' (fatigue).');
+ }
  for(;inning<=maxInnings;inning++){
   for(let side=0;side<2;side++){
    if(side===1&&inning>=9&&score[1]>score[0])break;
    const field=1-side,def=teams[field];
+   for(const slot of SLOTS.slice(0,8)){maybeSub(field,slot);participate(def[slot]);}
    if(!relief[field]&&((inning>=7&&work[field]>currentPitch(field).pitch[3]*1.3)||(inning>=9))){relief[field]=true;work[field]=0;emit('Inning '+inning+': '+def.RP.name+' takes over on the mound.')}
    let outs=0,bases=[null,null,null],pa=0;
    while(outs<3&&pa++<100){
-    const slot=orders[side][turn[side]++%10],b=slot==='P'?currentPitch(side):teams[side][slot],p=currentPitch(field);
+    const slot=orders[side][turn[side]++%10];
+    if(slot!=='P')maybeSub(side,slot);
+    const b=slot==='P'?currentPitch(side):fatiguedPositionPlayer(teams[side][slot],load[side][slot]),p=currentPitch(field);
     participate(b);participate(p);
+    if(slot!=='P')load[side][slot]+=slot==='DH'?1.6:.6;
     work[field]+=3+Math.floor(random(s)*4);
     const fatigue=clamp((work[field]-p.pitch[3]*1.7)/150,0,.14);
-    const defense=SLOTS.slice(0,8).reduce((a,k)=>a+def[k].stats[2],0)/8;
+    const defense=SLOTS.slice(0,8).reduce((a,k)=>a+Math.max(1,def[k].stats[2]-positionFatigue(def[k],load[field][k])),0)/8;
     const k=clamp(.19+(p.pitch[0]-50)*.0025-(b.contact-50)*.002-fatigue*.2,.04,.48);
     const bb=clamp(.08+(b.stats[4]-50)*.0015-(p.pitch[1]-50)*.002+fatigue*.2,.02,.22);
     const hr=clamp(.026+(b.stats[3]-50)*.0014-(p.pitch[2]-50)*.0008+fatigue*.1,.002,.14);
@@ -355,11 +398,12 @@ function play(s,home,away,orders=[BAT,BAT],maxInnings=18){
     if(side===1&&inning>=9&&score[1]>score[0])break;
    }
    assert(pa<=100,'Inning simulation limit reached');
+   for(const slot of SLOTS.slice(0,8))load[field][slot]++;
   }
   if(inning>=9&&score[0]!==score[1])break;
  }
  // Tied games at the mode's inning limit are draws; no artificial winner or wager transfer.
- return {away:score[0],home:score[1],innings:Math.min(inning,maxInnings),hits,logs,participants:[...participants],won:score[1]>score[0],draw:score[1]===score[0]};
+ return {away:score[0],home:score[1],innings:Math.min(inning,maxInnings),hits,logs,participants:[...participants],substitutions,won:score[1]>score[0],draw:score[1]===score[0]};
 }
 function gymPool(catalog,gym){const theme=GYMS[gym].theme;return catalog.filter(f=>theme==='pre-1980'?f.year<=1979:theme==='speed'?f.stats[5]>=55:theme==='defense'?f.stats[2]>=55:theme==='power'?f.stats[3]>=55:theme==='pitch'?f.pos.includes('SP')||f.pos.includes('RP'):true)}
 function recordGymResult(next,catalog,gym,result,stage,teamCost){
@@ -379,7 +423,7 @@ function battle(s,catalog,gym){
  assert(Number.isInteger(gym)&&gym>=0&&gym<GYMS.length,'Unknown gym');
  assert(gym===0||s.badges.includes(gym-1),'Defeat the previous gym first');const teamCost=validate(s,catalog);
  const next=migrate(s),stage=gymStage(next,gym),ours=team(next,catalog),theirs=opponent(next,catalog,gym,stage);
- const result=play(next,ours,theirs,[BAT,next.order]),progression=recordGymResult(next,catalog,gym,result,stage,teamCost);awardXP(next,result);
+ const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog)),progression=recordGymResult(next,catalog,gym,result,stage,teamCost);awardXP(next,result);
  next.last={...result,gym,stage,...progression,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastGym=clone(next.last);
  next.history.unshift({gym,stage,home:result.home,away:result.away,reward:progression.reward,won:result.won,draw:result.draw,cleared:progression.cleared});next.history=next.history.slice(0,100);
@@ -459,7 +503,7 @@ function defenseBattle(s,catalog){
  const next=migrate(s),e=next.estate;assert(e.level&&e.defending,'Gym defense inactive');validate(next,catalog);
  // A rotating set of actual AI rosters from advanced gyms and League champions.
  const ceiling=Math.min(11,5+Math.floor(e.level*0.6)),floor=Math.max(0,ceiling-3),g=floor+Math.floor(random(next)*(ceiling-floor+1)),stage=g>=GYMS.length?CHALLENGERS:Math.floor(random(next)*STAGES);
- const theirs=opponent(next,catalog,g,stage),ours=team(next,catalog),result=play(next,ours,theirs,[BAT,next.order],9);
+ const theirs=opponent(next,catalog,g,stage),ours=team(next,catalog),result=play(next,ours,theirs,[BAT,next.order],9,benchCandidates(next,catalog));
  awardXP(next,result);e.defenses++;if(result.won)e.wins++;else if(result.draw)e.draws++;else e.losses++;
  const reward=(result.won?100:result.draw?50:25)*e.level;e.earned+=reward;next.bp+=reward;
  next.lastDefense={...result,estate:true,gym:g<GYMS.length?g:GYMS.length-1,challenger:g<GYMS.length?GYMS[g].name:LEAGUE[g-GYMS.length].name,reward,prize:null};
@@ -525,7 +569,7 @@ function leagueBattle(s,catalog,automatic=false){
  assert(automatic?next.leagueIdle.active&&next.league.wins>=LEAGUE_AUTO_WINS:!next.leagueIdle.active,'Stop League auto-challenge before a manual match');
  assert(next.league.rewardedTitles===next.league.titles,'Claim pending title rewards first');
  const stage=next.league.stage,spec=LEAGUE[stage],theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),ours=team(next,catalog);
- const result=play(next,ours,theirs,[BAT,next.order]);awardXP(next,result);let reward=0,title=false,prizes=[];
+ const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog));awardXP(next,result);let reward=0,title=false,prizes=[];
  if(result.won){
   next.wins++;next.league.wins++;reward=500+stage*250;
   if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=5000;prizes=grantTitleRewards(next,catalog)}else next.league.stage++;
@@ -548,13 +592,13 @@ function wager(s,catalog,id){
  assert(s.badges.length>=4,'Wager battles unlock after four gyms');
  const b=wagerCandidates(s,catalog).find(x=>x.id===id);assert(b,'Wager requires a spare and comparable replacement; active roster protected');
  validate(s,catalog);const next=migrate(s),f=index(catalog).get(b.form),gym=Math.min(next.badges.length-1,GYMS.length-1),ours=team(next,catalog),theirs=opponent(next,catalog,gym);
- const result=play(next,ours,theirs,[BAT,next.order]);awardXP(next,result);let prize=null;
+ const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog,id));awardXP(next,result);let prize=null;
  if(result.won){next.wins++;prize=wagerPrize(next,catalog,f)}
  else if(!result.draw){next.losses++;next.collection=next.collection.filter(x=>x.id!==id)}
  next.last={...result,gym,reward:0,prize:prize?.id||null,wager:id,stakeTier:f.rarity,upgraded:!!prize&&index(catalog).get(prize.form).rarity>f.rarity,lost:!result.won&&!result.draw,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastWager=clone(next.last);
  next.history.unshift({gym,home:result.home,away:result.away,reward:0,won:result.won,draw:result.draw,wager:true});next.history=next.history.slice(0,100);validate(next,catalog);return next;
 }
-const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,battle,wagerCandidates,wager};
+const api={SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,titleRewardTiers,grantTitleRewards,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,openPack,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,wager};
 if(typeof module!=='undefined')module.exports=api;root.BaseMon=api;
 })(globalThis);

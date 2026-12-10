@@ -637,3 +637,39 @@ test('collection Shiny / Brilliant filter combines with existing filters',()=>{
  assert.ok(block.includes("collectionShinyOnly=document.getElementById('collection-shiny-only').checked;page=0;render()"));
  assert.ok(block.includes("'collection-duplicates-only','collection-shiny-only'].includes"));
 });
+
+
+test('automatic position-player bench ranks effective ability and excludes starter identities and a wager stake',()=>{
+ const make=(id,person,pos,value)=>({id,person,name:person,year:1990,rarity:5,pos,stats:Array(6).fill(value),pitch:Array(4).fill(50),contact:value});
+ const catalog=M.SLOTS.map((slot,i)=>make('starter'+i,'starter'+i,[slot],50));
+ catalog.push(make('same','starter0',['C'],100),make('low','low',['C'],60),make('shiny','shiny',['C','1B'],58),make('brilliant','brilliant',['C','1B'],40),make('other','other',['1B'],65),make('pitch','pitch',['SP'],99));
+ const collection=catalog.map((f,i)=>({id:String(i+1),form:f.id,shiny:f.id==='shiny'||f.id==='brilliant',brilliant:f.id==='brilliant',xp:0}));
+ const s={lineup:Object.fromEntries(M.SLOTS.map((slot,i)=>[slot,collection[i].id])),collection};
+ const bench=M.benchCandidates(s,catalog);
+ assert.deepEqual(bench.C.map(p=>p.id),['brilliant','shiny','low']);
+ assert.deepEqual(bench['1B'].map(p=>p.id),['brilliant','other','shiny']);
+ assert.equal(bench.SS.length,0);
+ assert.ok(!bench.SP);
+ assert.equal(M.benchCandidates(s,catalog,collection.find(b=>b.form==='brilliant').id).C[0].id,'shiny');
+});
+test('fatigue substitutions use each identity once, preserve starters, and award XP only to participants',()=>{
+ const p=(person,slot,hp=1)=>({id:person,person,name:person,owned:person,pos:[slot],stats:[hp,50,50,50,50,50],pitch:[50,50,50,90],contact:50});
+ const home=Object.fromEntries(M.SLOTS.map(slot=>[slot,p('h'+slot,slot)]));
+ const away=Object.fromEntries(M.SLOTS.map(slot=>[slot,p('a'+slot,slot)]));
+ const utility={...p('utility','C',100),pos:['C','1B']},other=p('other','1B',100),spare=p('unused','C',100);
+ const bench={C:[utility,spare],'1B':[utility,other]};
+ const before=JSON.stringify(home),r=M.play({rng:123456},home,away,[M.BAT,M.BAT],9,bench);
+ assert.equal(r.innings,9);assert.equal(JSON.stringify(home),before);
+ assert.equal(r.substitutions.length,2);
+ assert.equal(new Set(r.substitutions.map(x=>x.in)).size,2);
+ assert.equal(new Set(r.substitutions.map(x=>x.slot)).size,2);
+ assert.ok(r.substitutions.every(x=>x.inning>=2&&r.participants.includes(x.in)));
+ assert.ok(r.logs.some(l=>l.includes('(fatigue)')));
+ const entered=r.substitutions.map(x=>x.in);
+ const unused=[utility,other,spare].find(x=>!entered.includes(x.owned));
+ const s={collection:[...entered,unused.owned].map(id=>({id,xp:0}))};
+ M.awardXP(s,r);assert.deepEqual(s.collection.map(b=>b.xp),[1,1,0]);
+ assert.ok(M.positionFatigue(home.C,10)>0);
+ assert.equal(M.positionFatigue(home.C,0),0);
+ assert.ok(M.positionFatigueLimit(utility)>M.positionFatigueLimit(home.C));
+});
