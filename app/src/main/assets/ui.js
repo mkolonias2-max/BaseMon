@@ -181,7 +181,7 @@ function wagers(){
   const f=form(b);if(f.rarity!==previous){rows+='<h2 class="wager-tier">'+wagerRarity({...b,shiny:false})+'</h2>';previous=f.rarity}
   rows+='<div class="wager-entry"><button type="button" class="wager-player '+(b.id===wagerSelected?'selected':'')+'" data-action="wager-select" '+attrs(b)+' aria-pressed="'+(b.id===wagerSelected)+'"><span class="wager-player-info"><strong>'+esc(f.name)+' · '+f.year+'</strong><span class="muted">'+esc(f.pos.join('/'))+' · Lv '+M.levelOf(b)+' · Cost '+M.cost(f,b)+'</span><span class="muted">'+Math.round(M.WAGER_UPGRADE[f.rarity]*100)+'% tier upgrade on win</span></span>'+wagerRarity(b)+'</button>'+wagerProfile(b)+'</div>';
  }
- const autoPanel='<div class="panel"><h2>Automatic wagers</h2><p class="muted">Choose a rarity and keep wagering ordinary duplicates instantly until stopped or exhausted. Only Shiny reward popups are shown. No offline wagers.</p><div class="slots">'+M.RARITY.map((name,tier)=>'<div class="slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-auto-start','Auto wager','data-tier="'+tier+'" '+(!randomPools[tier].length||autoWager?.active?'disabled':''),'primary')+'</div>').join('')+'</div>'+(autoWager?autoWagerStatus():'')+'</div>';
+ const autoPanel='<div class="panel"><h2>Automatic wagers</h2><p class="muted">Choose a rarity and wager one ordinary duplicate every 15 seconds until stopped or exhausted. All rewards, including Shinies, are silent. No offline wagers.</p><div class="slots">'+M.RARITY.map((name,tier)=>'<div class="slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-auto-start','Auto wager','data-tier="'+tier+'" '+(!randomPools[tier].length||autoWager?.active?'disabled':''),'primary')+'</div>').join('')+'</div>'+(autoWager?autoWagerStatus():'')+'</div>';
  const randomPanel='<div class="panel"><h2>Wager random duplicate</h2><p class="muted">Choose a rarity. One eligible ordinary duplicate is selected at random. Shinies and Brilliant Mythicals are excluded. Review the exact stake before confirming.</p><div class="slots">'+M.RARITY.map((name,tier)=>'<div class="slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-random','Wager random','data-tier="'+tier+'" '+(randomPools[tier].length?'':'disabled'))+'</div>').join('')+'</div></div>';
  app.innerHTML='<h1>Wager battles</h1><p class="danger">A loss permanently removes the selected spare bobblehead. Your active lineup is protected. A win grants a position-compatible bobblehead, with a 15–30% chance of one higher rarity (except Mythical). Gym and League automation continue. Draws transfer nothing.</p>'+(state.badges.length>=4?autoPanel+randomPanel:'')+'<label class="reserve-filter"><input type="checkbox" id="wager-duplicates-only" '+(wagerDuplicatesOnly?'checked':'')+'> Display only duplicates</label>'+(state.badges.length<4?'<div class="panel">Unlock after four gym badges.</div>':!pool.length?'<div class="panel">'+(wagerDuplicatesOnly?'No eligible duplicate bobbleheads. Uncheck the filter to see other eligible stakes.':'Collect more comparable replacements before wagering.')+'</div>':'<div class="panel"><h2>Selected stake</h2>'+(selected?wagerRarity(selected)+'<p>'+esc(form(selected).name)+' '+form(selected).year+' · Lv '+M.levelOf(selected)+'</p>'+wagerProfile(selected)+' ':'<p class="muted">Tap a bobblehead below to choose your stake, or View profile to inspect it without selecting it.</p>')+button('wager','Confirm wager',selected?'':'disabled','primary')+'</div><p class="muted">'+pool.length+' eligible bobbleheads · highest rarity first, then highest cost</p>'+pager+'<div class="wager-list">'+rows+'</div>'+pager);
 }
@@ -222,24 +222,42 @@ document.addEventListener('change',ev=>{
 const idlePanel=document.createElement('section');idlePanel.className='panel';idlePanel.id='idle-status';idlePanel.style.margin='8px 14px';idlePanel.hidden=true;nav.after(idlePanel);
 function autoWagerStatus(){
  const a=autoWager;if(!a)return '';
- return '<p><strong>Auto wagers · '+esc(M.RARITY[a.tier])+'</strong> · '+(a.active?'Active':esc(a.reason||'Stopped'))+'</p><p class="muted">'+money(a.battles)+' battles · '+a.wins+'W / '+a.losses+'L / '+a.draws+'D · '+a.shinies+' Shinies</p>'+(a.active?button('wager-auto-stop','Stop auto wagers','','primary'):'');
+ return '<p><strong>Auto wagers · '+esc(M.RARITY[a.tier])+'</strong> · '+(a.active?'Active':esc(a.reason||'Stopped'))+'</p><p class="muted">'+money(a.battles)+' battles · '+a.wins+'W / '+a.losses+'L / '+a.draws+'D · '+a.shinies+' Shinies</p>'+(a.active?'<p class="muted" data-auto-wager-countdown>'+autoWagerCountdown()+'</p><div class="bar"><span data-auto-wager-progress style="width:'+autoWagerProgress()+'%"></span></div>'+button('wager-auto-stop','Stop auto wagers','','primary'):'');
 }
 function stopAutoWager(reason='Stopped'){
  if(autoWager?.active){autoWager.active=false;autoWager.reason=reason}
  if(autoWagerTimer!==null){clearTimeout(autoWagerTimer);autoWagerTimer=null}
 }
-function scheduleAutoWager(delay=0){
- if(!autoWager?.active||autoWagerTimer!==null)return;
- autoWagerTimer=setTimeout(()=>{autoWagerTimer=null;runAutoWager()},delay);
+function autoWagerCountdown(){
+ if(document.hidden)return 'Paused while app is hidden';
+ const remaining=Math.max(0,autoWager.due-Date.now());
+ return remaining?(remaining/1000).toFixed(1)+'s to next wager':'Waiting to settle next wager…';
 }
+function autoWagerProgress(){return Math.max(0,Math.min(100,100*(1-(autoWager.due-Date.now())/M.AUTO_WAGER_MS)))}
+function scheduleAutoWager(delay=null){
+ if(!autoWager?.active||autoWagerTimer!==null||document.hidden)return;
+ const wait=delay===null?Math.max(0,autoWager.due-Date.now()):delay;
+ autoWagerTimer=setTimeout(()=>{autoWagerTimer=null;runAutoWager()},wait);
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!autoWager?.active)return;
+ if(autoWagerTimer!==null){clearTimeout(autoWagerTimer);autoWagerTimer=null}
+ // A return to the foreground starts a fresh cycle; never catch up missed wagers.
+ autoWager.due=Date.now()+M.AUTO_WAGER_MS;
+ if(!document.hidden)scheduleAutoWager();
+ updateIdleStatus();
+});
 function runAutoWager(){
  if(!autoWager?.active||!state)return;
- // Yield between batches and wait for reward acknowledgement without accumulating dialogs.
- if(document.hidden||pumpBusy||catchingUp||mergeWork||state.mergeNotices?.length||document.querySelector('dialog')){scheduleAutoWager(150);return}
+ if(document.hidden)return;
+ if(Date.now()<autoWager.due){scheduleAutoWager();return}
+ // Other existing dialogs and clock catch-up retain their original priority.
+ if(pumpBusy||catchingUp||mergeWork||state.mergeNotices?.length||document.querySelector('dialog')){scheduleAutoWager(150);return}
  try{
-  const a=autoWager,r=M.autoWagerBatch(state,C,a.tier,3);
+  const a=autoWager,r=M.autoWagerBatch(state,C,a.tier,1);
   if(r.state!==state)save(r.state);
   a.battles+=r.battles;a.wins+=r.wins;a.losses+=r.losses;a.draws+=r.draws;a.shinies+=r.shinies;
+  a.due=Date.now()+M.AUTO_WAGER_MS;
   if(r.exhausted)stopAutoWager('No eligible duplicates remain');
   if(screen==='Wagers'&&(!a.active||Date.now()-autoWagerRefresh>=500)){autoWagerRefresh=Date.now();render()}
   else {header();updateIdleStatus()}
@@ -265,6 +283,7 @@ function updateIdleStatus(){
  if(e.shinyProducing)html+='<p><strong>Shiny Factory</strong> · '+timeLeft(e.shinyDue-Date.now())+' remaining</p>';
  if(autoWager?.active)html+=autoWagerStatus();
  idlePanel.innerHTML=html;
+ if(autoWager?.active){for(const node of document.querySelectorAll('[data-auto-wager-countdown]'))node.textContent=autoWagerCountdown();for(const node of document.querySelectorAll('[data-auto-wager-progress]'))node.style.width=autoWagerProgress()+'%'}
 }
 function pump(){
  if(!state||pumpBusy)return;
@@ -346,7 +365,7 @@ document.addEventListener('click',ev=>{
   const tier=Number(b.dataset.tier);
   if(!M.randomWagerPlan(state,C,tier))throw Error('No eligible duplicate of this rarity remains');
   if(confirm('Auto wager '+M.RARITY[tier]+' ordinary duplicates until stopped or exhausted? Defeats permanently lose the stake.')){
-   autoWager={active:true,tier,battles:0,wins:0,losses:0,draws:0,shinies:0};autoWagerRefresh=Date.now();render();scheduleAutoWager();
+   autoWager={active:true,tier,battles:0,wins:0,losses:0,draws:0,shinies:0,due:Date.now()+M.AUTO_WAGER_MS};autoWagerRefresh=Date.now();render();scheduleAutoWager();
   }
  }
  else if(a==='wager-repeat'){

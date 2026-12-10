@@ -904,14 +904,14 @@ test('auto wagers run bounded instantaneous batches at a fixed rarity and stop w
  assert.ok(r.state.collection.some(b=>b.id===protectedShiny.id));
  assert.ok(Object.values(s.lineup).every(id=>r.state.collection.some(b=>b.id===id)));
  assert.ok(r.state.history.slice(0,r.battles).every(h=>h.wager));
- assert.ok(r.state.mergeNotices.every(n=>n.shiny));
+ assert.equal(r.state.mergeNotices.length,0);
  assert.deepEqual(r.state.idle,s.idle);assert.deepEqual(r.state.leagueIdle,s.leagueIdle);
  const empty={...s,collection:s.collection.filter(b=>b.shiny||Object.values(s.lineup).includes(b.id))};
  const done=M.autoWagerBatch(empty,C,tier,3);
  assert.equal(done.battles,0);assert.equal(done.exhausted,true);
  assert.throws(()=>M.autoWagerBatch(s,C,tier,9),/batch/);
 });
-test('auto wager reward notices are persistent and only Shiny rewards interrupt batches',()=>{
+test('auto wager Shiny rewards are granted and counted without popups',()=>{
  let s=M.create(90,C);s.badges=[0,1,2,3,4,5,6,7];
  const a=s.collection[0],tier=F.get(a.form).rarity;
  s.collection.push({id:String(s.nextId++),form:a.form,shiny:false,xp:0});s.fusionReserve[tier]=true;
@@ -919,24 +919,25 @@ test('auto wager reward notices are persistent and only Shiny rewards interrupt 
  let hit=null;
  for(let seed=1;seed<=2500&&!hit;seed++){
   const r=M.autoWagerBatch({...s,rng:Math.imul(seed,0x9e3779b9)>>>0},C,tier,1);
-  if(r.state.mergeNotices.some(n=>n.kind==='wager-shiny'))hit=r;
+  if(r.shinies>0)hit=r;
  }
  assert.ok(hit,'Expected a seeded Shiny wager prize');
- const n=hit.state.mergeNotices[0];
- assert.equal(n.kind,'wager-shiny');assert.equal(n.shiny,true);assert.equal(hit.shinies,1);
- assert.ok(hit.state.collection.some(b=>b.id===n.received&&b.shiny));
+ assert.equal(hit.shinies,1);
+ assert.equal(hit.state.mergeNotices.length,0);
+ assert.ok(hit.state.collection.some(b=>b.id===hit.state.lastWager.prize&&b.shiny));
  const restored=M.migrate(JSON.parse(JSON.stringify(hit.state)));
  M.validate(restored,C,false,true);
- assert.equal(M.autoWagerBatch(restored,C,tier,3).battles,0);
- assert.equal(M.acknowledgeMerge(restored,C,n.seq).mergeNotices.length,0);
+ assert.equal(restored.mergeNotices.length,0);
 });
 test('auto wager controls start and stop a yielding foreground loop without replay',()=>{
  const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
  assert.ok(ui.includes("button('wager-auto-start','Auto wager'"));
  assert.ok(ui.includes("button('wager-auto-stop','Stop auto wagers'"));
- assert.ok(ui.includes('M.autoWagerBatch(state,C,a.tier,3)'));
+ assert.ok(ui.includes('M.autoWagerBatch(state,C,a.tier,1)'));
  assert.ok(ui.includes('if(a.active)scheduleAutoWager()'));
- assert.ok(ui.includes('document.hidden||pumpBusy||catchingUp'));
+ assert.ok(ui.includes('if(document.hidden)return'));
+ assert.ok(ui.includes('if(pumpBusy||catchingUp'));
+ assert.equal(M.AUTO_WAGER_MS,15000);
  assert.ok(ui.includes("wagerReward?'Shiny wager prize!'"));
  assert.ok(ui.includes("if(a==='wager-auto-stop'){stopAutoWager()"));
 });
@@ -1031,4 +1032,23 @@ test('rarity sale dropdown previews all eligible copies and confirms before sell
  const handler=ui.slice(ui.indexOf("else if(a==='sell-rarity')"),ui.indexOf("else if(a==='sell-page')"));
  assert.ok(handler.includes('if(confirm('));assert.ok(handler.includes('M.sellRarity(state,C,tier)'));
  assert.ok(handler.includes('Current filters and pages do not limit this sale'));
+});
+
+test('auto wager timer waits fifteen seconds, never catches up and stops cleanly',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function stopAutoWager('),ui.indexOf('function updateIdleStatus()'));
+ let now=1000,called=0,pending=null,visibility=null;
+ const document={hidden:false,querySelector:()=>null,addEventListener:(type,fn)=>{if(type==='visibilitychange')visibility=fn}};
+ const a={active:true,tier:0,battles:0,wins:0,losses:0,draws:0,shinies:0,due:now+15000};
+ const fakeM={AUTO_WAGER_MS:15000,autoWagerBatch:(state,c,tier,limit)=>{called++;assert.equal(limit,1);return {state,battles:1,wins:1,losses:0,draws:0,shinies:1,exhausted:false}}};
+ const timers={set:(fn,delay)=>{pending={fn,delay};return 1},clear:()=>{pending=null}};
+ const h=new Function('autoWager','M','document','Date','setTimeout','clearTimeout',`let autoWagerTimer=null,state={},C=[],pumpBusy=false,catchingUp=false,mergeWork=false,screen='Home',autoWagerRefresh=0; const save=()=>{},header=()=>{},updateIdleStatus=()=>{},showMergeNotice=()=>{},notify=()=>{},render=()=>{}; ${block}; return {scheduleAutoWager,runAutoWager,stopAutoWager};`)(a,fakeM,document,{now:()=>now},timers.set,timers.clear);
+ h.scheduleAutoWager();assert.equal(pending.delay,15000);assert.equal(called,0);
+ now+=14999;h.runAutoWager();assert.equal(called,0);
+ now++;let fn=pending.fn;pending=null;fn();assert.equal(called,1);assert.equal(a.shinies,1);assert.equal(pending.delay,15000);
+ now+=60000;fn=pending.fn;pending=null;fn();assert.equal(called,2);assert.equal(pending.delay,15000);
+ document.hidden=true;visibility();assert.equal(pending,null);
+ now+=60000;h.runAutoWager();assert.equal(called,2);
+ document.hidden=false;visibility();assert.equal(pending.delay,15000);
+ h.stopAutoWager();assert.equal(pending,null);assert.equal(a.active,false);
 });
