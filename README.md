@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.29-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.30-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -113,3 +113,6 @@ Automatic substitutes are now uniquely assigned by player identity across all ni
 
 ## v0.1.29
 All six pack tiers now support purchases of 1, 10, 100 or 1,000 packs at the normal per-pack price, with the original tier/identity/season distribution and 1-in-128 Shiny odds. Bulk purchases save atomically and show one summary with only Shiny pulls and Shiny automatic-merge rewards. Ordinary bulk-generated automatic merges are counted rather than individually announced; existing reward notices are preserved. Single-pack results and ordinary automatic merge rules are unchanged. No save-format changes.
+
+## v0.1.30
+Auto wagers select random eligible ordinary duplicates of one selected rarity, without replay or match timers. The foreground session runs small yielding batches indefinitely until stopped or no eligible duplicates remain. Active starters, Shinies and Brilliant Mythicals cannot be automatically risked. A single initial confirmation covers the run. Win/loss/draw/Shiny counters and Stop controls appear in the Wagers screen and global automation panel. Ordinary wager and auto-exchange results are silent; Shiny prizes and Shiny exchanges use persistent reward notices and resume the run after acknowledgement. Other existing notification rules remain unchanged. No offline auto wagers or automatic restart on loading/importing. Existing wager outcomes, XP and other automation remain unchanged.
