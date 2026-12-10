@@ -917,7 +917,7 @@ test('auto wager Shiny rewards are granted and counted without popups',()=>{
  s.collection.push({id:String(s.nextId++),form:a.form,shiny:false,xp:0});s.fusionReserve[tier]=true;
  // Search deterministic seeds until a genuine Shiny win is drawn.
  let hit=null;
- for(let seed=1;seed<=2500&&!hit;seed++){
+ for(let seed=1;seed<=40000&&!hit;seed++){
   const r=M.autoWagerBatch({...s,rng:Math.imul(seed,0x9e3779b9)>>>0},C,tier,1);
   if(r.shinies>0)hit=r;
  }
@@ -1051,4 +1051,19 @@ test('auto wager timer waits fifteen seconds, never catches up and stops cleanly
  now+=60000;h.runAutoWager();assert.equal(called,2);
  document.hidden=false;visibility();assert.equal(pending.delay,15000);
  h.stopAutoWager();assert.equal(pending,null);assert.equal(a.active,false);
+});
+
+test('natural Shiny chance is one in 2000, with exact seeded threshold',()=>{
+ assert.equal(M.SHINY_DENOMINATOR,2000);
+ const fs=require('node:fs'),path=require('node:path');
+ const game=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/game.js'),'utf8');
+ const block=game.slice(game.indexOf('const SHINY_DENOMINATOR='),game.indexOf('function validate('));
+ const grantAt=value=>new Function('random',block+';return grant;')(()=>value)({nextId:1,collection:[]},{id:'test'});
+ assert.equal(grantAt(0).shiny,true);
+ assert.equal(grantAt(0.0004999999).shiny,true);
+ assert.equal(grantAt(0.0005).shiny,false);
+ assert.equal(grantAt(0.007).shiny,false);
+ const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ assert.ok(ui.includes('money(M.SHINY_DENOMINATOR)'));
+ assert.equal(M.SHINY_FACTORY_MS,86400000);
 });
