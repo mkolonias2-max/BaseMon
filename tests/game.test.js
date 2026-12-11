@@ -1070,15 +1070,15 @@ test('offline wager settlement preserves unrelated queued Shiny notifications',(
  const r=M.tick(s,C,now+10000,1);assert.equal(r.wagerCompleted,1);assert.deepEqual(r.state.mergeNotices,s.mergeNotices);
 });
 
-test('natural Shiny chance is one in 1000, with exact seeded threshold',()=>{
- assert.equal(M.SHINY_DENOMINATOR,1000);
+test('natural Shiny chance is one in 512, with exact seeded threshold',()=>{
+ assert.equal(M.SHINY_DENOMINATOR,512);
  const fs=require('node:fs'),path=require('node:path');
  const game=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/game.js'),'utf8');
  const block=game.slice(game.indexOf('const SHINY_DENOMINATOR='),game.indexOf('function validate('));
  const grantAt=value=>new Function('random',block+';return grant;')(()=>value)({nextId:1,collection:[]},{id:'test'});
  assert.equal(grantAt(0).shiny,true);
- assert.equal(grantAt(0.0009999999).shiny,true);
- assert.equal(grantAt(0.001).shiny,false);
+ assert.equal(grantAt(1/512-1/4294967296).shiny,true);
+ assert.equal(grantAt(1/512).shiny,false);
  assert.equal(grantAt(0.007).shiny,false);
  const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
  assert.ok(ui.includes('money(M.SHINY_DENOMINATOR)'));

@@ -136,7 +136,7 @@ function drawForm(s,pool,min){
  const groups=new Map();for(const f of eligible)if(f.rarity===t){if(!groups.has(f.person))groups.set(f.person,[]);groups.get(f.person).push(f)}
  return weightedPick(s,pick(s,[...groups.values()]),f=>qualityWeight(f,min));
 }
-const SHINY_DENOMINATOR=1000;
+const SHINY_DENOMINATOR=512;
 function grant(s,f){const b={id:String(s.nextId++),form:f.id,shiny:random(s)<1/SHINY_DENOMINATOR,xp:0};s.collection.push(b);return b}
 function validate(s,catalog,allowEmpty=false,allowOverCap=false){
  assert(s&&s.version===1&&Number.isInteger(s.rng)&&s.rng>=0&&s.rng<=4294967295,'Invalid save version or seed');
