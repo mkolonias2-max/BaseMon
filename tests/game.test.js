@@ -711,7 +711,11 @@ test('Shiny reward dialog displays the actual produced bobblehead and requires a
  assert.ok(!existing.innerHTML.includes('seven-day'));
  render();assert.equal(shown,1);
  state.mergeNotices.shift();render();assert.equal(existing,null);
- assert.ok(ui.includes('showMergeNotice();if(r.more||mergeWork)'));
+ // Reward notices remain queued during offline settlement and are shown
+ // as soon as the last batch has been checkpointed.
+ const pump=ui.slice(ui.indexOf('function pump(){'),ui.indexOf("document.addEventListener('click'"));
+ assert.ok(pump.includes('catchingUp=r.more||more'));
+ assert.ok(pump.includes('if(!catchingUp)showMergeNotice();if(catchingUp)setTimeout(pump,0)'));
  assert.ok(ui.includes('M.repairShinyDeadline(M.migrate(JSON.parse(raw)),Date.now())'));
 });
 
@@ -1131,4 +1135,15 @@ test('offline catch-up consolidates checkpoints without changing merge cadence',
  assert.ok(block.includes('if(changed)checkpoint(next,more)'));
  assert.ok(block.includes('performance.now()-started>=100'));
  assert.ok(block.includes('if(catchingUp)setTimeout(pump,0)'));
+});
+
+test('offline pump defers reward notices only while catch-up is unfinished',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function pump(){'),ui.indexOf("document.addEventListener('click'"));
+ let step=0,shown=0,scheduled=0,saved=0;
+ const fake={tick(s){step++;return {state:{...s,bp:s.bp+10},completed:1,gymCompleted:0,rewardCount:0,more:step<2}},settleAutoMerges(s){return {state:s,more:false}}};
+ const run=new Function('M','performance','setTimeout','onShow','onSave',`let state={idle:{mode:'off'},bp:0},C=[],mergeWork=false,catchingUp=false,pumpBusy=false,catchupCount=0,screen='Home',battleKind='last';const header=()=>{},updateIdleStatus=()=>{},notify=()=>{},showMergeNotice=onShow,checkpoint=(s,more)=>{state=s;mergeWork=more;onSave()};${block};return {pump,status:()=>({catchingUp,catchupCount,bp:state.bp})};`);
+ let clock=0;const h=run(fake,{now:()=>{clock+=101;return clock}},()=>scheduled++,()=>shown++,()=>saved++);
+ h.pump();assert.equal(shown,0);assert.equal(scheduled,1);assert.equal(saved,1);assert.equal(h.status().catchingUp,true);
+ h.pump();assert.equal(shown,1);assert.equal(scheduled,1);assert.equal(saved,2);assert.deepEqual(h.status(),{catchingUp:false,catchupCount:0,bp:20});
 });

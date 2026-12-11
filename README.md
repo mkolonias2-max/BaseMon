@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.39-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.40-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -144,3 +144,6 @@ Natural Shiny chance is now 1 in 1,000 (0.1%). Automatic wagers resolve one matc
 
 ## v0.1.39
 Offline settlement performance: one working save copy per 24-event engine chunk, cached lineups and benches invalidated on new rewards or training-bonus thresholds, direct participant XP updates, fielding calculation once per half-inning, and no full copy for a no-op automatic merge. The UI combines up to eight 24-event chunks into a single atomic disk checkpoint, yielding after a time budget; merges still settle between the same logical chunks. Catch-up shows processed events and defers new reward popups until settlement completes. No change to battle RNG, scores, BP, XP, reward odds, saved deadlines, 24-hour offline limit, or save format.
+
+## v0.1.40
+Fix the outdated Shiny notification regression assertion after the offline settlement scheduler change. Add a behavioral pump test to ensure queued notifications are shown once catch-up completes. No gameplay or performance changes relative to v0.1.39.
