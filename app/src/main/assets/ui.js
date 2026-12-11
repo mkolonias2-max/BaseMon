@@ -7,7 +7,7 @@ const F=M.index(C),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 const money=n=>n.toLocaleString('en-US');
 let state=null,screen='Home',page=0,filter='',sort='newest',positionFilter='all',reservesOnly=false,collectionDuplicatesOnly=false,collectionShinyOnly=false,saleRarity='',wagerDuplicatesOnly=false,selectedSlot='C',changeSort='cost-desc',changePage=0,wagerPage=0,wagerSelected=null,playback=null,noticeTimer=null,replay=null,catchingUp=false,pumpBusy=false,battleKind='last',mergeWork=false,fusionPreview=null;
 const storage={load(){return globalThis.BaseMonStorage?BaseMonStorage.load():localStorage.getItem('basemon-v1')||''},write(s){if(globalThis.BaseMonStorage)return BaseMonStorage.write(s);localStorage.setItem('basemon-v1',s);return true}};
-let autoWager=null,autoWagerTimer=null,autoWagerRefresh=0;
+let autoWager=null,autoWagerTimer=null,autoWagerRefresh=0,catchupCount=0;
 const THEMES=['green','dark','light'];
 function readTheme(){
  try{
@@ -28,7 +28,8 @@ applyTheme(appearance,false);
 function themePanel(){
  return '<div class="panel"><h2>Appearance</h2><div class="theme-options" role="group" aria-label="App theme">'+THEMES.map(value=>'<button class="theme-option '+(appearance===value?'primary':'')+'" data-action="theme" data-theme="'+value+'" aria-pressed="'+(appearance===value)+'"><span class="theme-swatch '+value+'" aria-hidden="true"></span>'+value[0].toUpperCase()+value.slice(1)+'</button>').join('')+'</div></div>';
 }
-function save(next){M.validate(next,C,false,true);const r=M.settleAutoMerges(next,C);M.validate(r.state,C,false,true);if(!storage.write(JSON.stringify(r.state)))throw Error('Save failed; previous game is unchanged');state=r.state;mergeWork=r.more}
+function checkpoint(next,more){M.validate(next,C,false,true);if(!storage.write(JSON.stringify(next)))throw Error('Save failed; previous game is unchanged');state=next;mergeWork=more}
+function save(next){M.validate(next,C,false,true);const r=M.settleAutoMerges(next,C);checkpoint(r.state,r.more)}
 function notify(msg){notice.textContent=msg;notice.classList.add('show');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.classList.remove('show'),4000)}
 function form(b){return F.get(b.form)}
 function owned(id){return state.collection.find(x=>x.id===id)}
@@ -268,7 +269,7 @@ function runAutoWager(){
 function updateIdleStatus(){
  if(!state||state.idle.mode==='off'&&!state.leagueIdle.active&&!state.estate.defending&&!state.estate.producing&&!state.estate.shinyProducing&&!catchingUp&&!autoWager?.active){idlePanel.hidden=true;return}
  idlePanel.hidden=false;
- let html=catchingUp?'<p><strong>Settling elapsed battles and title rewards…</strong></p>':'';
+ let html=catchingUp?'<p><strong>Settling elapsed battles and title rewards… '+money(catchupCount)+' processed</strong></p>':'';
  if(state.idle.mode!=='off'){
   const i=state.idle,g=M.idleGym(state),stage=M.gymStage(state,g),remaining=Math.max(0,i.due-Date.now()),duration=M.stageDuration(g,stage),pct=Math.min(100,Math.max(0,100*(1-remaining/duration))),rate=i.elapsed?Math.round(i.earned*3600000/i.elapsed):0;
   html+='<strong>'+(i.mode==='highest'?'Auto-challenge':i.mode==='farm'?'Auto-farm':'Manual challenge')+'</strong> · '+esc(M.GYMS[g].name)+' · '+esc(M.stageName(stage))+'<p class="muted">'+(remaining/1000).toFixed(1)+'s remaining · '+i.battles+' battles · '+money(i.earned)+' BP · '+money(rate)+' BP/h</p><div class="bar"><span style="width:'+pct+'%"></span></div>';
@@ -289,15 +290,24 @@ function pump(){
  if(!state||pumpBusy)return;
  pumpBusy=true;
  try{
-  const before=state.idle.mode,r=M.tick(state,C,Date.now(),24);
-  const changed=r.state!==state||mergeWork;if(changed)save(r.state);
-  catchingUp=r.more;
+  const before=state.idle.mode,now=Date.now(),started=performance.now();
+  let next=state,more=mergeWork,changed=false,r={completed:0,gymCompleted:0,rewardCount:0,more:false};
+  // Keep the existing 24-event merge cadence, but checkpoint several chunks together.
+  for(let i=0;i<8;i++){
+   const step=M.tick(next,C,now,24);
+   if(step.state!==next||more){const m=M.settleAutoMerges(step.state,C);next=m.state;more=m.more;changed=true}
+   r.completed+=step.completed;r.gymCompleted+=step.gymCompleted;r.rewardCount+=step.rewardCount;r.more=step.more;
+   if(!r.more&&!more||performance.now()-started>=100)break;
+  }
+  if(changed)checkpoint(next,more);
+  catchingUp=r.more||more;
+  catchupCount=catchingUp?catchupCount+r.completed:0;
   if(r.gymCompleted&&screen==='Battle'&&battleKind==='gym'&&before==='single'&&state.idle.mode==='off')render();
   else if((r.completed||r.rewardCount)&&!r.more&&['Gyms','League','Merge','Packs','My Gym'].includes(screen)&&!document.querySelector('dialog'))render();
   else if(changed)header();
   if(r.rewardCount)notify('Claimed '+r.rewardCount+' title reward'+(r.rewardCount===1?'':'s'))
   updateIdleStatus();
-  showMergeNotice();if(r.more||mergeWork)setTimeout(pump,0);
+  if(!catchingUp)showMergeNotice();if(catchingUp)setTimeout(pump,0);
  }catch(e){catchingUp=false;try{save(M.stopAllIdle(state))}catch(_){}notify(e.message||String(e));updateIdleStatus()}
  finally{pumpBusy=false}
 }

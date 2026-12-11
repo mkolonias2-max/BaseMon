@@ -1108,3 +1108,27 @@ test('expanded gym and League rosters, rewards, and cap progression',()=>{
 });
 
 test('eight original badges unlock expanded League even after campaign migration',()=>{const s=M.create(42,C);s.badges=Array.from({length:8},(_,i)=>i);s.league.wins=20;assert.ok(M.leagueUnlocked(s));assert.ok(M.leagueBattle(s,C).lastLeague);assert.ok(M.beginLeagueIdle(s,C,1000000).leagueIdle.active);s.badges.pop();assert.equal(M.leagueUnlocked(s),false);assert.throws(()=>M.leagueBattle(s,C),/8 gym badges/);});
+
+test('optimized catch-up preserves exact seeded outcomes across training milestones and independent clocks',()=>{
+ let s=M.create(93,C),now=1000000;s.badges=M.GYMS.map((_,i)=>i);s.league.titles=1;s.league.rewardedTitles=1;s.league.wins=20;
+ s=M.beginIdle(s,C,'highest',0,now);s=M.beginLeagueIdle(s,C,now);s=M.estateCommand(s,C,'open',now);
+ s.bp=10000000;s=M.estateCommand(s,C,'upgrade-factory',now);
+ for(const b of s.collection)b.xp=M.xpForLevel(100)-1;
+ for(let i=0;i<25;i++){const f=C.find(x=>x.rarity===2&&x.pos.includes(M.SLOTS[i%9]));s.collection.push({id:String(s.nextId++),form:f.id,shiny:false,xp:M.xpForLevel(100)-1})}
+ const before=JSON.stringify(s),until=now+600000,fast=M.tick(s,C,until,1000);
+ let slow=s,count=0;
+ for(let i=0;i<1000;i++){const r=M.tick(slow,C,until,1);slow=r.state;count+=r.completed;if(!r.more)break}
+ assert.equal(JSON.stringify(s),before);
+ assert.equal(fast.completed,count);assert.deepEqual(fast.state,slow);
+ assert.ok(fast.gymCompleted>0&&fast.leagueCompleted>0&&fast.defenseCompleted>0&&fast.factoryCompleted>0);
+ assert.ok(fast.state.collection.some(b=>M.levelOf(b)>=100));
+});
+test('offline catch-up consolidates checkpoints without changing merge cadence',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function pump(){'),ui.indexOf("document.addEventListener('click'"));
+ assert.ok(block.includes('M.tick(next,C,now,24)'));
+ assert.ok(block.includes('M.settleAutoMerges(step.state,C)'));
+ assert.ok(block.includes('if(changed)checkpoint(next,more)'));
+ assert.ok(block.includes('performance.now()-started>=100'));
+ assert.ok(block.includes('if(catchingUp)setTimeout(pump,0)'));
+});
