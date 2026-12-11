@@ -933,17 +933,15 @@ test('auto wager Shiny rewards are granted and counted without popups',()=>{
  M.validate(restored,C,false,true);
  assert.equal(restored.mergeNotices.length,0);
 });
-test('auto wager controls start and stop a yielding foreground loop without replay',()=>{
+test('auto wager controls use the saved scheduler without a foreground-only loop',()=>{
  const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
  assert.ok(ui.includes("button('wager-auto-start','Auto wager'"));
  assert.ok(ui.includes("button('wager-auto-stop','Stop auto wagers'"));
- assert.ok(ui.includes('M.autoWagerBatch(state,C,a.tier,1)'));
- assert.ok(ui.includes('if(a.active)scheduleAutoWager()'));
- assert.ok(ui.includes('if(document.hidden)return'));
- assert.ok(ui.includes('if(pumpBusy||catchingUp'));
+ assert.ok(ui.includes('M.beginAutoWager(state,C,tier,Date.now())'));
+ assert.ok(ui.includes('save(M.stopAutoWager(state))'));
+ assert.ok(ui.includes('state.autoWager?.active'));
+ assert.ok(!ui.includes('scheduleAutoWager('));
  assert.equal(M.AUTO_WAGER_MS,10000);
- assert.ok(ui.includes("wagerReward?'Shiny wager prize!'"));
- assert.ok(ui.includes("if(a==='wager-auto-stop'){stopAutoWager()"));
 });
 
 test('page sale sells only exact displayed ordinary spare IDs and credits BP once',()=>{
@@ -1038,23 +1036,38 @@ test('rarity sale dropdown previews all eligible copies and confirms before sell
  assert.ok(handler.includes('Current filters and pages do not limit this sale'));
 });
 
-test('auto wager timer waits ten seconds, never catches up and stops cleanly',()=>{
- const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
- const block=ui.slice(ui.indexOf('function stopAutoWager('),ui.indexOf('function updateIdleStatus()'));
- let now=1000,called=0,pending=null,visibility=null;
- const document={hidden:false,querySelector:()=>null,addEventListener:(type,fn)=>{if(type==='visibilitychange')visibility=fn}};
- const a={active:true,tier:0,battles:0,wins:0,losses:0,draws:0,shinies:0,due:now+10000};
- const fakeM={AUTO_WAGER_MS:10000,autoWagerBatch:(state,c,tier,limit)=>{called++;assert.equal(limit,1);return {state,battles:1,wins:1,losses:0,draws:0,shinies:1,exhausted:false}}};
- const timers={set:(fn,delay)=>{pending={fn,delay};return 1},clear:()=>{pending=null}};
- const h=new Function('autoWager','M','document','Date','setTimeout','clearTimeout',`let autoWagerTimer=null,state={},C=[],pumpBusy=false,catchingUp=false,mergeWork=false,screen='Home',autoWagerRefresh=0; const save=()=>{},header=()=>{},updateIdleStatus=()=>{},showMergeNotice=()=>{},notify=()=>{},render=()=>{}; ${block}; return {scheduleAutoWager,runAutoWager,stopAutoWager};`)(a,fakeM,document,{now:()=>now},timers.set,timers.clear);
- h.scheduleAutoWager();assert.equal(pending.delay,10000);assert.equal(called,0);
- now+=9999;h.runAutoWager();assert.equal(called,0);
- now++;let fn=pending.fn;pending=null;fn();assert.equal(called,1);assert.equal(a.shinies,1);assert.equal(pending.delay,10000);
- now+=60000;fn=pending.fn;pending=null;fn();assert.equal(called,2);assert.equal(pending.delay,10000);
- document.hidden=true;visibility();assert.equal(pending,null);
- now+=60000;h.runAutoWager();assert.equal(called,2);
- document.hidden=false;visibility();assert.equal(pending.delay,10000);
- h.stopAutoWager();assert.equal(pending,null);assert.equal(a.active,false);
+test('auto wagers preserve deadline and stats across restart and stop when exhausted',()=>{
+ let s=M.create(90,C);s.badges=[0,1,2,3,4,5,6,7];
+ const a=s.collection[0],tier=F.get(a.form).rarity,now=1000000;
+ const add=(shiny)=>{const b={id:String(s.nextId++),form:a.form,shiny,xp:0};s.collection.push(b);return b};
+ const protectedShiny=add(true);for(let i=0;i<20;i++)add(false);
+ s.fusionReserve.fill(true);
+ const started=M.beginAutoWager(s,C,tier,now);assert.equal(started.autoWager.due,now+10000);
+ assert.equal(s.autoWager.active,false);assert.equal(M.tick(started,C,now+9999).state,started);
+ const restored=M.migrate(JSON.parse(JSON.stringify(started)));
+ const fast=M.tick(restored,C,now+60000,64);
+ assert.ok(fast.wagerCompleted>0);assert.ok(fast.wagerCompleted<=6);
+ assert.equal(fast.state.autoWager.battles,fast.wagerCompleted);
+ assert.equal(fast.state.autoWager.wins+fast.state.autoWager.losses+fast.state.autoWager.draws,fast.state.autoWager.battles);
+ assert.ok(fast.state.collection.some(b=>b.id===protectedShiny.id));assert.equal(fast.state.mergeNotices.length,0);
+ let slow=restored;
+ for(let i=0;i<6;i++)slow=M.tick(slow,C,now+60000,1).state;
+ assert.deepEqual(fast.state,slow);
+ assert.equal(M.tick(fast.state,C,now+60000).completed,0);
+ const stopped=M.stopAutoWager(fast.state);assert.equal(stopped.autoWager.active,false);assert.equal(stopped.autoWager.due,0);
+ assert.equal(M.tick(stopped,C,now+86400000).wagerCompleted,0);
+ const empty=M.migrate(restored);empty.collection=empty.collection.filter(b=>Object.values(empty.lineup).includes(b.id)||b.shiny);
+ const end=M.tick(empty,C,now+10000);assert.equal(end.wagerCompleted,0);assert.equal(end.state.autoWager.active,false);assert.equal(end.state.autoWager.reason,'No eligible duplicates remain');
+ const capped=M.tick(restored,C,now+3*M.OFFLINE_MS,1);
+ if(capped.state.autoWager.active)assert.equal(capped.state.autoWager.due,now+2*M.OFFLINE_MS+20000);
+ const legacy=M.migrate({...s,autoWager:undefined});assert.equal(legacy.autoWager.active,false);
+});
+test('offline wager settlement preserves unrelated queued Shiny notifications',()=>{
+ let s=M.create(90,C);s.badges=[0,1,2,3,4,5,6,7];const a=s.collection[0],tier=F.get(a.form).rarity,now=1000000;
+ s.collection.push({id:String(s.nextId++),form:a.form,shiny:false,xp:0});s.fusionReserve.fill(true);
+ s.mergeNotices.push({seq:++s.noticeSeq,kind:'shiny-factory',form:a.form,shiny:true,received:a.id,slot:null});
+ s=M.beginAutoWager(s,C,tier,now);
+ const r=M.tick(s,C,now+10000,1);assert.equal(r.wagerCompleted,1);assert.deepEqual(r.state.mergeNotices,s.mergeNotices);
 });
 
 test('natural Shiny chance is one in 1000, with exact seeded threshold',()=>{

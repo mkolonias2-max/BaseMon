@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.40-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.41-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -147,3 +147,6 @@ Offline settlement performance: one working save copy per 24-event engine chunk,
 
 ## v0.1.40
 Fix the outdated Shiny notification regression assertion after the offline settlement scheduler change. Add a behavioral pump test to ensure queued notifications are shown once catch-up completes. No gameplay or performance changes relative to v0.1.39.
+
+## v0.1.41
+Automatic wagers are now saved alongside the other idle clocks. They resolve every ten seconds in chronological order, including up to 24 hours offline. Selected rarity, deadline, wins/losses/draws and Shiny totals persist across launches; ordinary duplicates only, active starters and special variants protected. Wager rewards remain silent; unrelated notices are preserved. Stops automatically on exhaustion, or manually via Stop auto wagers. Old saves have inactive wager automation until explicitly started; importing a backup pauses the wager clock like other battle clocks. No background Android service is required; elapsed matches are settled when the app returns.
