@@ -51,12 +51,12 @@ jobs:
           python - <<'PY'
           import zipfile,pathlib
           with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as z:
-              for f in ('catalog.js','game.js','ui.js','index.html','style.css'):
+              for f in ('catalog.js','game.js','ui.js','index.html','style.css','stadium.svg'):
                   assert z.read('assets/'+f)==pathlib.Path('app/src/main/assets/'+f).read_bytes(),f
           print('Verified offline assets inside compiled APK')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: BaseMon-v0.1.42-Android
+          name: BaseMon-v0.1.43-Android
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

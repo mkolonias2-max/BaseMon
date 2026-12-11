@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     private String savedTheme(){String t=getSharedPreferences(APPEARANCE,MODE_PRIVATE).getString("theme","green");return "light".equals(t)||"dark".equals(t)?t:"green";}
     private void applyNativeTheme(String t){
         boolean light="light".equals(t);
-        int bg=light?0xfff4f6f7:"dark".equals(t)?0xff101216:0xff152c33;
+        int bg=light?0xfff0e8d7:"dark".equals(t)?0xff101619:0xff082d26;
         if(view!=null)view.setBackgroundColor(bg);
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(light&&android.os.Build.VERSION.SDK_INT<26?0xff20242a:bg);

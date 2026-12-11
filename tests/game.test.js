@@ -1160,3 +1160,27 @@ test('offline pump defers reward notices only while catch-up is unfinished',()=>
  h.pump();assert.equal(shown,0);assert.equal(scheduled,1);assert.equal(saved,1);assert.equal(h.status().catchingUp,true);
  h.pump();assert.equal(shown,1);assert.equal(scheduled,1);assert.equal(saved,2);assert.deepEqual(h.status(),{catchingUp:false,catchupCount:0,bp:20});
 });
+
+test('heritage UI uses true progression and all six automation states',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function dashboardValues('),ui.indexOf('function automationMarkup('));
+ const values=new Function('M','money','timeLeft',block+';return dashboardValues;')(M,String,ms=>String(ms));
+ const s=M.create(88,C);s.idle.mode='highest';s.idle.earned=100;s.idle.elapsed=36000;s.leagueIdle.active=true;s.leagueIdle.earned=1000;s.leagueIdle.elapsed=360000;s.estate.shinyProducing=true;s.estate.shinyDue=2000;
+ const d=values(s,1000);
+ assert.equal(d.collection,'11');assert.equal(d.bpRate,'20000');assert.equal(d.shiny,'1000');assert.equal(d.automation.length,6);
+ assert.ok(d.automation.find(([n,on])=>n==='Gyms'&&on));
+ assert.ok(d.automation.find(([n,on])=>n==='Wagers'&&!on));
+ assert.ok(ui.includes('function updateHomeDashboard()'));assert.ok(ui.includes('data-screen="My Gym"'));
+ const css=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/style.css'),'utf8');
+ assert.ok(css.includes('url("stadium.svg")'));assert.ok(css.includes('.figure.shiny'));assert.ok(css.includes('.figure.brilliant'));
+ assert.ok(css.includes('position:fixed;top:auto;bottom:0'));assert.ok(fs.existsSync(path.join(__dirname,'../app/src/main/assets/stadium.svg')));
+});
+test('heritage collectible cards retain canonical rarity, level, cost and profile action',()=>{
+ const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const block=ui.slice(ui.indexOf('function toy('),ui.indexOf('const NAV_TABS='));
+ const esc=v=>String(v??'').replace(/[<>&"]/g,'');
+ const card=new Function('M','form','esc','button','attrs',block+';return figure;')(M,b=>F.get(b.form),esc,(a,l,attr)=>'<button data-action="'+a+'" '+attr+'>'+l+'</button>',b=>'data-id="'+b.id+'"');
+ const f=C.find(x=>x.rarity===5),b={id:'123',form:f.id,shiny:true,brilliant:true,xp:0};
+ const html=card(b);assert.ok(html.includes('tier-6 shiny brilliant'));assert.ok(html.includes('Brilliant Mythical'));assert.ok(html.includes(f.name));assert.ok(html.includes('data-id="123"'));assert.ok(html.includes('data-action="detail"'));assert.ok(html.includes('<svg'));assert.ok(html.includes(String(M.cost(f,b))));
+});
