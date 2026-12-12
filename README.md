@@ -4,7 +4,7 @@ A standalone, offline Android baseball collectible-bobblehead RPG and autobattle
 
 ## Android build
 
-Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.43-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
+Open GitHub Actions → **Build BaseMon Android APK** → successful run → **BaseMon-v0.1.44-Android**. Download the ZIP, extract app-debug.apk, and install it. The game has its own package identifier and does not replace Inside the Park Baseball. The data importer runs only during compilation; the phone requires no server, Pydroid, sign-in or internet.
 
 The CI build downloads historical data, validates the catalog, runs Node regression tests, compiles the APK and verifies that the generated catalog and interface are present inside the actual APK.
 
@@ -156,3 +156,6 @@ Natural Shiny chance is 1 in 512 (0.1953125%). Guaranteed Shiny sources, wager i
 
 ## v0.1.43 — Heritage visual redesign
 New emerald/gold baseball heritage identity with offline original stadium SVG, illustrated generic bobbleheads, distinct six-tier frames and Shiny/Brilliant foil treatments. Bottom horizontal icon navigation retains every existing screen. Clubhouse dashboard shows live collection, record, badges, six automation states, measured active gym/League BP per hour, Shiny countdown, personal gym and title totals. Collection, Wagers, Gyms, League and Packs receive themed headers and controls. Dark and Light themes remain selectable. This is a functional vector/CSS interpretation of the visual concept, not a pixel-identical rendering or individually licensed player portrait set. Gameplay rules and save format are unchanged.
+
+## v0.1.44
+Removed the cosmetic match History screen and its navigation tab. Gym, League, personal gym defense and wager matches no longer append a rolling 100-match log. Existing saves discard the obsolete history array on migration, while cumulative records, BP, XP, title and badge progression, automation, latest match/replay data and separate inventory bookkeeping remain intact. This reduces redundant save serialization and per-match bookkeeping; no simulation rule or reward changes.

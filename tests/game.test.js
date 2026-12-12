@@ -52,7 +52,7 @@ test('batting order and assignments enforced',()=>{
 });
 test('seeded gym game persists replay and reward without modifying input',()=>{
  const s=M.create(42,C),r=M.battle(s,C,0),q=M.battle(s,C,0);
- assert.deepEqual(r,q);assert.equal(s.history.length,0);assert.equal(r.history.length,1);assert.ok(r.bp>0);assert.ok(r.last.logs.length>0);
+ assert.deepEqual(r,q);assert.equal(s.history,undefined);assert.equal(r.history,undefined);assert.ok(r.bp>0);assert.ok(r.last.logs.length>0);
  assert.ok(r.last.innings>=9&&r.last.innings<=18);assert.ok(M.validate(JSON.parse(JSON.stringify(r)),C)<=M.allowance(r));
  assert.throws(()=>M.battle(s,C,1),/previous gym/);
  assert.equal(r.last.stage,0);assert.equal(r.badges.length,0);assert.equal(r.collection.length,11);assert.equal(M.gymStage(r,0),r.last.won?1:0)
@@ -370,7 +370,7 @@ test('collection supports position sort and exact eligibility filter',()=>{
 
 test('wager players sorted by descending rarity then cost, using shared tier colors',()=>{
  const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
- const block=ui.slice(ui.indexOf('function sortWagerPlayers('),ui.indexOf('function history()'));
+ const block=ui.slice(ui.indexOf('function sortWagerPlayers('),ui.indexOf('function battleView()'));
  const helper=block.slice(0,block.indexOf('function wagerRarity('));
  const forms=new Map([['a',{rarity:0,cost:40,name:'A'}],['b',{rarity:5,cost:110,name:'B'}],['c',{rarity:4,cost:120,name:'C'}],['d',{rarity:5,cost:130,name:'D'}]]);
  const sort=new Function('form','M',helper+';return sortWagerPlayers;')(b=>forms.get(b.form),{cost:f=>f.cost});
@@ -397,7 +397,7 @@ test('collection reserve filter excludes only active owned instances',()=>{
 
 test('wager profiles open the owned copy independently of stake selection',()=>{
  const ui=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
- const block=ui.slice(ui.indexOf('function wagerProfile('),ui.indexOf('function history()'));
+ const block=ui.slice(ui.indexOf('function wagerProfile('),ui.indexOf('function battleView()'));
  const helper=block.slice(0,block.indexOf('function wagers()'));
  const profile=new Function('button','attrs','esc','form',helper+';return wagerProfile;')((action,label,attributes,cls)=>({action,label,attributes,cls}),b=>'data-id="'+b.id+'"',String,b=>({name:'Example',year:1990}));
  const link=profile({id:'42'});
@@ -447,7 +447,7 @@ test('duplicate filters count all owned copies by identity, not season or visibl
  assert.deepEqual(run(state,lookup,M,true,'DH','',true,duplicates).map(b=>b.id),['2']);
  assert.deepEqual(run(state,lookup,M,true,'C','',true,duplicates).map(b=>b.id),[]);
  assert.deepEqual(run(state,lookup,M,false,'all','',false,duplicates).map(b=>b.id),['1','2','3','4']);
- const wager=ui.slice(ui.indexOf('function wagers(){'),ui.indexOf('function history()'));
+ const wager=ui.slice(ui.indexOf('function wagers(){'),ui.indexOf('function battleView()'));
  assert.ok(wager.includes('duplicatePeople(state.collection,form)'));
  assert.ok(wager.includes('eligible.filter(b=>!wagerDuplicatesOnly||duplicates.has(form(b).person))'));
  assert.ok(wager.includes('if(!selected)wagerSelected=null'));
@@ -907,7 +907,7 @@ test('auto wagers run bounded instantaneous batches at a fixed rarity and stop w
  assert.equal(r.state.lastWager.stakeTier,tier);
  assert.ok(r.state.collection.some(b=>b.id===protectedShiny.id));
  assert.ok(Object.values(s.lineup).every(id=>r.state.collection.some(b=>b.id===id)));
- assert.ok(r.state.history.slice(0,r.battles).every(h=>h.wager));
+ assert.equal(r.state.history,undefined);assert.ok(r.state.lastWager.wager);
  assert.equal(r.state.mergeNotices.length,0);
  assert.deepEqual(r.state.idle,s.idle);assert.deepEqual(r.state.leagueIdle,s.leagueIdle);
  const empty={...s,collection:s.collection.filter(b=>b.shiny||Object.values(s.lineup).includes(b.id))};
@@ -1183,4 +1183,32 @@ test('heritage collectible cards retain canonical rarity, level, cost and profil
  const card=new Function('M','form','esc','button','attrs',block+';return figure;')(M,b=>F.get(b.form),esc,(a,l,attr)=>'<button data-action="'+a+'" '+attr+'>'+l+'</button>',b=>'data-id="'+b.id+'"');
  const f=C.find(x=>x.rarity===5),b={id:'123',form:f.id,shiny:true,brilliant:true,xp:0};
  const html=card(b);assert.ok(html.includes('tier-6 shiny brilliant'));assert.ok(html.includes('Brilliant Mythical'));assert.ok(html.includes(f.name));assert.ok(html.includes('data-id="123"'));assert.ok(html.includes('data-action="detail"'));assert.ok(html.includes('<svg'));assert.ok(html.includes(String(M.cost(f,b))));
+});
+
+test('retired match history is discarded on migration without changing progression or replay',()=>{
+ const s=M.battle(M.create(42,C),C,0);
+ const old={...s,history:Array.from({length:100},()=>({gym:0,home:3,away:2,reward:50,won:true}))};
+ const copy=JSON.stringify(old),migrated=M.migrate(old);
+ assert.equal(JSON.stringify(old),copy);
+ assert.equal(migrated.history,undefined);
+ assert.deepEqual(migrated,s);
+ assert.ok(migrated.lastGym.logs.length>0);
+ M.validate(migrated,C,false,true);
+ const next=M.battle(migrated,C,0);
+ assert.equal(next.history,undefined);
+ assert.equal(next.wins+next.losses,s.wins+s.losses+Number(!next.last.draw));
+ assert.ok(next.lastGym.logs.length>0);
+ assert.deepEqual(next.inventoryHistory,s.inventoryHistory);
+});
+test('History tab and per-match history writes are removed, while battle replay remains',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ui.js'),'utf8');
+ const game=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/game.js'),'utf8');
+ const tabs=new Function(ui.slice(ui.indexOf('const NAV_TABS='),ui.indexOf('function header()'))+';return NAV_TABS;')();
+ assert.deepEqual(tabs,['Home','Collection','Merge','Lineup','Gyms','League','My Gym','Packs','Wagers']);
+ assert.ok(!ui.includes('function history()'));
+ assert.ok(ui.includes('Battle:battleView'));
+ assert.ok(!game.includes('next.history.unshift'));
+ assert.ok(!game.includes('next.history.slice'));
+ assert.ok(game.includes('next.inventoryHistory'));
 });
